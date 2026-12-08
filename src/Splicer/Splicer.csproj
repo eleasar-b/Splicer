@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Splicer.Abstractions/Splicer.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <!-- Ziel ist .NET 11. Der Prototyp wurde mit dem .NET-10-SDK gebaut; mit installiertem
+         .NET-11-SDK genügt: dotnet build -p:SplicerTfm=net11.0 -->
+    <SplicerTfm Condition="'$(SplicerTfm)' == ''">net10.0</SplicerTfm>
+    <TargetFramework>$(SplicerTfm)</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SplicerPluginOutput>$(MSBuildThisFileDirectory)artifacts/plugins/</SplicerPluginOutput>
+  </PropertyGroup>
+</Project>

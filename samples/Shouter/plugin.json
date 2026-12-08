@@ -1,0 +1,5 @@
+{
+  "id": "Shouter",
+  "assembly": "Shouter.dll",
+  "dependsOn": [ "Greeter" ]
+}
