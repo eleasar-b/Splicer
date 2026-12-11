@@ -58,62 +58,133 @@ public sealed class PluginHost : IDisposable
         lock (_gate) return _plugins.ContainsKey(pluginId);
     }
 
-    /// <summary>Loads and starts the plug-in in the given folder. Its dependencies must already be loaded.</summary>
+    /// <summary>
+    /// Loads and starts the plug-in in the given folder. Plug-ins whose contracts it references
+    /// must already be loaded.
+    /// </summary>
     /// <returns>The plug-in's id.</returns>
     public string Load(string pluginDirectory)
     {
-        var manifest = PluginManifest.Read(pluginDirectory);
+        var descriptor = PluginDescriptor.Read(pluginDirectory);
         lock (_gate)
         {
-            LoadCore(manifest);
-            return manifest.Id;
+            var exporters = LoadedExporters();
+            AddExports(exporters, descriptor);
+            var deps = FindDependencies(descriptor, exporters).Select(d => _plugins[d.Id]).ToList();
+            LoadCore(descriptor, deps);
+            return descriptor.Id;
         }
     }
 
     /// <summary>
-    /// Loads all plug-ins from the subfolders of <paramref name="rootDirectory"/> in an order that
-    /// satisfies their dependencies.
+    /// Loads all plug-ins from the subfolders of <paramref name="rootDirectory"/>, in an order that
+    /// satisfies their dependencies. Subfolders without a plug-in are skipped.
     /// </summary>
     public IReadOnlyList<string> LoadAll(string rootDirectory)
     {
-        var manifests = Directory.EnumerateDirectories(rootDirectory)
-            .Where(d => File.Exists(Path.Combine(d, PluginManifest.FileName)))
-            .Select(PluginManifest.Read)
-            .ToDictionary(m => m.Id, StringComparer.OrdinalIgnoreCase);
-
-        var order = new List<PluginManifest>();
-        var state = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase); // false = visiting, true = done
-
-        void Visit(PluginManifest m)
+        var descriptors = new List<PluginDescriptor>();
+        foreach (var dir in Directory.EnumerateDirectories(rootDirectory))
         {
-            if (state.TryGetValue(m.Id, out var done))
-            {
-                if (!done) throw new PluginException($"Circular dependency at '{m.Id}'.");
-                return;
-            }
-            state[m.Id] = false;
-            foreach (var dep in m.DependsOn)
-                if (manifests.TryGetValue(dep, out var depManifest))
-                    Visit(depManifest);
-            state[m.Id] = true;
-            order.Add(m);
+            if (!Directory.EnumerateFiles(dir, "*.dll").Any()) continue;
+            descriptors.Add(PluginDescriptor.Read(dir));
         }
-
-        foreach (var m in manifests.Values)
-            Visit(m);
 
         lock (_gate)
         {
-            var loaded = new List<string>();
-            foreach (var m in order)
+            descriptors.RemoveAll(d => _plugins.ContainsKey(d.Id));
+            var duplicate = descriptors.GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+            if (duplicate is not null)
+                throw new PluginException($"Several folders contain the plug-in '{duplicate.Key}'.");
+
+            var exporters = LoadedExporters();
+            foreach (var d in descriptors)
+                AddExports(exporters, d);
+
+            var dependencies = descriptors.ToDictionary(d => d.Id, d => FindDependencies(d, exporters), StringComparer.OrdinalIgnoreCase);
+
+            // Topological order: dependencies first.
+            var order = new List<PluginDescriptor>();
+            var state = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase); // false = visiting, true = done
+            void Visit(PluginDescriptor d)
             {
-                if (_plugins.ContainsKey(m.Id)) continue;
-                LoadCore(m);
-                loaded.Add(m.Id);
+                if (_plugins.ContainsKey(d.Id)) return;
+                if (state.TryGetValue(d.Id, out var done))
+                {
+                    if (!done) throw new PluginException($"Circular dependency at '{d.Id}'.");
+                    return;
+                }
+                state[d.Id] = false;
+                foreach (var dep in dependencies[d.Id])
+                    Visit(dep);
+                state[d.Id] = true;
+                order.Add(d);
             }
-            return loaded;
+            foreach (var d in descriptors)
+                Visit(d);
+
+            foreach (var d in order)
+                LoadCore(d, dependencies[d.Id].Select(dep => _plugins[dep.Id]).ToList());
+            return order.Select(d => d.Id).ToList();
         }
     }
+
+    /// <summary>Contract assembly name → the loaded plug-in that exports it.</summary>
+    private Dictionary<string, PluginDescriptor> LoadedExporters()
+    {
+        var exporters = new Dictionary<string, PluginDescriptor>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in _plugins.Values)
+            foreach (var contract in p.Descriptor.Exports)
+                exporters[contract] = p.Descriptor;
+        return exporters;
+    }
+
+    private static void AddExports(Dictionary<string, PluginDescriptor> exporters, PluginDescriptor descriptor)
+    {
+        foreach (var contract in descriptor.Exports)
+        {
+            if (exporters.TryGetValue(contract, out var other) && !string.Equals(other.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase))
+                throw new PluginException(
+                    $"Both '{other.Id}' and '{descriptor.Id}' ship the contract assembly '{contract}'. " +
+                    "Only the providing plug-in may ship it; consumers should reference it with Private=\"false\".");
+            exporters[contract] = descriptor;
+        }
+    }
+
+    /// <summary>
+    /// The plug-ins whose contracts <paramref name="descriptor"/> references. A referenced assembly
+    /// that no plug-in exports must be resolvable by the host, otherwise loading would fail later.
+    /// </summary>
+    private List<PluginDescriptor> FindDependencies(PluginDescriptor descriptor, Dictionary<string, PluginDescriptor> exporters)
+    {
+        var deps = new List<PluginDescriptor>();
+        foreach (var reference in descriptor.References)
+        {
+            if (exporters.TryGetValue(reference, out var exporter))
+            {
+                if (!string.Equals(exporter.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase) && !deps.Contains(exporter))
+                    deps.Add(exporter);
+            }
+            else if (!IsHostAssembly(reference))
+            {
+                throw new PluginException(
+                    $"Plug-in '{descriptor.Id}' references '{reference}', but neither a loaded plug-in nor the host provides it.");
+            }
+        }
+        return deps;
+    }
+
+    private static readonly Lazy<HashSet<string>> s_trustedPlatformAssemblies = new(() =>
+        ((AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string) ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(Path.GetFileNameWithoutExtension)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>True if the default load context can provide the assembly (framework, host, shared).</summary>
+    private bool IsHostAssembly(string name)
+        => _shared.Contains(name)
+           || s_trustedPlatformAssemblies.Value.Contains(name)
+           || System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies.Any(a => string.Equals(a.GetName().Name, name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Unloads a plug-in. All plug-ins that depend on it (directly or indirectly) are stopped and
@@ -178,40 +249,32 @@ public sealed class PluginHost : IDisposable
     {
         if (order.Contains(id, StringComparer.OrdinalIgnoreCase)) return;
         foreach (var p in _plugins.Values)
-            if (p.Manifest.DependsOn.Contains(id, StringComparer.OrdinalIgnoreCase))
-                CollectUnloadOrder(p.Manifest.Id, order);
+            if (p.Dependencies.Any(d => string.Equals(d.Descriptor.Id, id, StringComparison.OrdinalIgnoreCase)))
+                CollectUnloadOrder(p.Descriptor.Id, order);
         order.Add(id);
     }
 
     // NoInlining: locals holding plug-in types must not end up in the caller's stack frame,
     // otherwise they keep the load context alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void LoadCore(PluginManifest manifest)
+    private void LoadCore(PluginDescriptor descriptor, List<LoadedPlugin> deps)
     {
-        if (_plugins.ContainsKey(manifest.Id))
-            throw new PluginException($"Plug-in '{manifest.Id}' is already loaded.");
+        if (_plugins.ContainsKey(descriptor.Id))
+            throw new PluginException($"Plug-in '{descriptor.Id}' is already loaded.");
 
-        var deps = new List<LoadedPlugin>();
-        foreach (var depId in manifest.DependsOn)
-        {
-            if (!_plugins.TryGetValue(depId, out var dep))
-                throw new PluginException($"Plug-in '{manifest.Id}' requires '{depId}', which is not loaded.");
-            deps.Add(dep);
-        }
-
-        var context = new PluginLoadContext(manifest, _shared, deps.Select(d => d.Context).ToList());
+        var context = new PluginLoadContext(descriptor, _shared, deps.Select(d => d.Context).ToList());
         ServiceProvider? provider = null;
         try
         {
             var assembly = context.LoadMainAssembly();
-            var entryType = FindEntryType(assembly, manifest);
+            var entryType = FindEntryType(assembly, descriptor);
             var instance = (IPlugin)Activator.CreateInstance(entryType)!;
 
             var services = new ServiceCollection();
             AddHostServices(services);
             foreach (var dep in CollectTransitive(deps))
                 AddExportedServices(services, dep);
-            services.AddSingleton(new PluginInfo(manifest.Id, manifest.Directory));
+            services.AddSingleton(new PluginInfo(descriptor.Id, descriptor.Directory));
 
             var firstOwn = services.Count;
             instance.ConfigureServices(services);
@@ -223,18 +286,18 @@ public sealed class PluginHost : IDisposable
                 ValidateScopes = true,
             });
 
-            var plugin = new LoadedPlugin(manifest, deps, context, instance, provider, services.Skip(firstOwn).ToList(), ownServiceTypes);
-            _plugins[manifest.Id] = plugin;
-            _loadOrder.Add(manifest.Id);
+            var plugin = new LoadedPlugin(descriptor, deps, context, instance, provider, services.Skip(firstOwn).ToList(), ownServiceTypes);
+            _plugins[descriptor.Id] = plugin;
+            _loadOrder.Add(descriptor.Id);
             instance.Start(provider);
         }
         catch (Exception ex)
         {
-            _plugins.Remove(manifest.Id);
-            _loadOrder.Remove(manifest.Id);
+            _plugins.Remove(descriptor.Id);
+            _loadOrder.Remove(descriptor.Id);
             provider?.Dispose();
             context.Unload();
-            throw ex as PluginException ?? new PluginException($"Plug-in '{manifest.Id}' could not be loaded: {ex.Message}", ex);
+            throw ex as PluginException ?? new PluginException($"Plug-in '{descriptor.Id}' could not be loaded: {ex.Message}", ex);
         }
     }
 
@@ -268,7 +331,7 @@ public sealed class PluginHost : IDisposable
     /// </summary>
     private static void AddExportedServices(IServiceCollection services, LoadedPlugin dependency)
     {
-        var exports = dependency.Manifest.Exports;
+        var exports = dependency.Descriptor.Exports;
         foreach (var group in dependency.OwnDescriptors
                      .Where(IsForwardable)
                      .Where(d => exports.Contains(d.ServiceType.Assembly.GetName().Name!, StringComparer.OrdinalIgnoreCase))
@@ -316,7 +379,7 @@ public sealed class PluginHost : IDisposable
            && (options.ExposedHostServices.Contains(d.ServiceType)
                || _shared.Contains(d.ServiceType.Assembly.GetName().Name!));
 
-    private static Type FindEntryType(Assembly assembly, PluginManifest manifest)
+    private static Type FindEntryType(Assembly assembly, PluginDescriptor descriptor)
     {
         var candidates = assembly.GetExportedTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IPlugin).IsAssignableFrom(t))
@@ -324,8 +387,8 @@ public sealed class PluginHost : IDisposable
         return candidates.Count switch
         {
             1 => candidates[0],
-            0 => throw new PluginException($"'{manifest.Assembly}' contains no public IPlugin implementation."),
-            _ => throw new PluginException($"'{manifest.Assembly}' contains more than one IPlugin implementation."),
+            0 => throw new PluginException($"'{Path.GetFileName(descriptor.AssemblyPath)}' contains no public IPlugin implementation."),
+            _ => throw new PluginException($"'{Path.GetFileName(descriptor.AssemblyPath)}' contains more than one IPlugin implementation."),
         };
     }
 
@@ -356,7 +419,7 @@ public sealed class PluginHost : IDisposable
     }
 
     private sealed record LoadedPlugin(
-        PluginManifest Manifest,
+        PluginDescriptor Descriptor,
         IReadOnlyList<LoadedPlugin> Dependencies,
         PluginLoadContext Context,
         IPlugin Instance,

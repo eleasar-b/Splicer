@@ -9,21 +9,24 @@ other directly through interfaces, without RPC.
 
 ## Concept
 
-- Each plug-in lives in its own folder with a `plugin.json`:
-  ```jsonc
-  { "id": "Shouter", "assembly": "Shouter.dll", "dependsOn": ["Greeter"], "exports": [] }
-  ```
-- **Shared assemblies** (`Splicer.Abstractions` and any the host names) come from the default
-  context.
-- **Exports:** a plug-in shares contract assemblies (e.g. `Greeter.Contracts`). Dependent plug-ins
-  get exactly that instance, so the interface types are identical and calls are plain .NET calls.
+- Each plug-in lives in its own folder. **No configuration file**: Splicer reads everything it
+  needs from the assemblies' metadata, without loading them.
+  - The main assembly is `<FolderName>.dll` (or the only DLL with a public `IPlugin` class).
+  - The id is the assembly name, unless `[assembly: SplicerPlugin("...")]` overrides it.
+- **Shared assemblies** (`Splicer.Abstractions`, Microsoft DI and any the host names) come from
+  the default context.
+- **Contracts:** an assembly with interfaces for other plug-ins is marked with
+  `[assembly: SplicerContract]`. The plug-in that ships it in its folder exports it.
+- **Dependencies are inferred:** a plug-in that references a contract assembly (with
+  `Private="false"`, so it does not ship a copy) depends on the plug-in that exports it. It gets
+  exactly that assembly instance, so the interface types are identical and calls are plain .NET
+  calls. Two plug-ins shipping the same contract are rejected.
 - **Dependency injection:** Splicer uses Microsoft.Extensions.DependencyInjection. Each plug-in
   registers its services in `IPlugin.ConfigureServices(IServiceCollection)` and gets its **own
   container**, which is disposed when the plug-in is unloaded. A plug-in's constructors can inject:
   - host services whose type lives in a shared assembly, or that the host exposes with
     `options.ExposeHostService<T>()`,
-  - services of plug-ins listed in `dependsOn`, if the service type lives in an assembly the
-    dependency `exports`,
+  - services of the plug-ins it depends on, if the service type lives in one of their contracts,
   - its own services and `PluginInfo`.
 
   Singletons are passed on as instances, so unloading a plug-in never disposes a singleton that
@@ -50,8 +53,8 @@ full trust inside the host process. Only load plug-ins you trust.
 
 | Path | Contents |
 |---|---|
-| `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo` (shared with the host) |
-| `src/Splicer` | `PluginHost`, `AddSplicer`, load context, manifest |
+| `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
+| `src/Splicer` | `PluginHost`, `AddSplicer`, load context, metadata inspection |
 | `samples/` | `Greeter` (provides `IGreeter`), `Shouter` (uses `IGreeter`), `Leaky` (intentional leak) |
 | `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
 

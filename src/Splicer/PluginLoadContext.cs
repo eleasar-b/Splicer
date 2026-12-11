@@ -16,18 +16,18 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     private readonly IReadOnlySet<string> _shared;
     private readonly IReadOnlyList<PluginLoadContext> _dependencies;
 
-    public PluginManifest Manifest { get; }
+    public PluginDescriptor Descriptor { get; }
 
     public PluginLoadContext(
-        PluginManifest manifest,
+        PluginDescriptor descriptor,
         IReadOnlySet<string> sharedAssemblies,
         IReadOnlyList<PluginLoadContext> dependencies)
-        : base(name: $"Splicer:{manifest.Id}", isCollectible: true)
+        : base(name: $"Splicer:{descriptor.Id}", isCollectible: true)
     {
-        Manifest = manifest;
+        Descriptor = descriptor;
         _shared = sharedAssemblies;
         _dependencies = dependencies;
-        _resolver = new AssemblyDependencyResolver(Path.Combine(manifest.Directory, manifest.Assembly));
+        _resolver = new AssemblyDependencyResolver(descriptor.AssemblyPath);
     }
 
     /// <summary>Searches the dependencies recursively for a plug-in that exports the assembly.</summary>
@@ -35,7 +35,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     {
         foreach (var dep in _dependencies)
         {
-            if (dep.Manifest.Exports.Contains(assemblyName, StringComparer.OrdinalIgnoreCase))
+            if (dep.Descriptor.Exports.Contains(assemblyName, StringComparer.OrdinalIgnoreCase))
                 return dep;
             if (dep.FindExporter(assemblyName) is { } transitive)
                 return transitive;
@@ -66,7 +66,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
 
     /// <summary>Loads the plug-in's main assembly.</summary>
     public Assembly LoadMainAssembly()
-        => LoadWithoutLocking(Path.Combine(Manifest.Directory, Manifest.Assembly));
+        => LoadWithoutLocking(Descriptor.AssemblyPath);
 
     /// <summary>
     /// Loads from a stream instead of a path so the DLL file is not locked and a plug-in can

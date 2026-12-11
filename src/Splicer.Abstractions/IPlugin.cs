@@ -10,8 +10,8 @@ namespace Splicer;
 /// Each plug-in gets its own <see cref="IServiceProvider"/>. Its constructors can inject
 /// <list type="bullet">
 ///   <item>services registered by the host,</item>
-///   <item>services of plug-ins listed in <c>dependsOn</c>, if their service type lives in an
-///         assembly that the dependency lists in <c>exports</c>,</item>
+///   <item>services of other plug-ins whose service type lives in a contract assembly
+///         (<see cref="SplicerContractAttribute"/>) that this plug-in references,</item>
 ///   <item>its own services and <see cref="PluginInfo"/>.</item>
 /// </list>
 /// </remarks>

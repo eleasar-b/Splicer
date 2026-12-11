@@ -10,6 +10,5 @@
     <!-- Assemblies shared by the host: reference them, but do not copy them into the plug-in folder -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Splicer.Abstractions/Splicer.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)Samples.HostContracts/Samples.HostContracts.csproj" Private="false" ExcludeAssets="runtime" />
-    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
