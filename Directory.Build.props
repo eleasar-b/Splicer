@@ -8,6 +8,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Public members need XML docs; CS1591 becomes an error through TreatWarningsAsErrors -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
     <MsExtensionsVersion Condition="'$(SplicerTfm)' == 'net10.0'">10.0.*</MsExtensionsVersion>
     <MsExtensionsVersion Condition="'$(MsExtensionsVersion)' == ''">11.0.*</MsExtensionsVersion>
     <SplicerPluginOutput>$(MSBuildThisFileDirectory)artifacts/plugins/</SplicerPluginOutput>

@@ -1,8 +1,10 @@
 namespace Splicer.Tests;
 
-[Collection(nameof(UnloadTests))]
+/// <summary>Tests for reading plug-in metadata without a configuration file.</summary>
+[Collection(SerialTests.Name)]
 public sealed class DescriptorTests
 {
+    /// <summary>Contract assemblies are recognized by their attribute.</summary>
     [Fact]
     public void Contracts_are_detected_from_the_assembly_attribute()
     {
@@ -15,6 +17,7 @@ public sealed class DescriptorTests
         Assert.Equal(["Greeter.Contracts"], descriptor.Exports);
     }
 
+    /// <summary>References to other plug-ins' contracts are found in the metadata.</summary>
     [Fact]
     public void Referenced_contracts_are_found_without_configuration()
     {
@@ -26,6 +29,7 @@ public sealed class DescriptorTests
         Assert.Contains("Greeter.Contracts", descriptor.References);
     }
 
+    /// <summary>Two plug-ins may not ship the same contract assembly.</summary>
     [Fact]
     public void Two_plugins_shipping_the_same_contract_are_rejected()
     {
@@ -34,9 +38,10 @@ public sealed class DescriptorTests
         using var host = new PluginHost();
 
         var ex = Assert.Throws<PluginException>(() => host.LoadAll(sandbox.Root));
-        Assert.Contains("Greeter.Contracts", ex.Message);
+        Assert.Contains("Greeter.Contracts", ex.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A folder without an IPlugin implementation is rejected.</summary>
     [Fact]
     public void Folder_without_plugin_is_rejected()
     {

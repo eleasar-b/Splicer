@@ -4,7 +4,7 @@ A plug-in framework for modern .NET. Plug-ins are loaded at run time into their 
 `AssemblyLoadContext`s and can be **fully unloaded**, assemblies included. Plug-ins can use each
 other directly through interfaces, without RPC.
 
-> Status: prototype (step 1). Built with the .NET 10 SDK; the target is .NET 11
+> Status: early development (step 2 of 4). Built with the .NET 10 SDK; the target is .NET 11
 > (`dotnet build -p:SplicerTfm=net11.0`).
 
 ## Concept
@@ -30,15 +30,24 @@ other directly through interfaces, without RPC.
   - its own services and `PluginInfo`.
 
   Singletons are passed on as instances, so unloading a plug-in never disposes a singleton that
-  belongs to the host or to a dependency. Not supported yet: open generics (e.g. `ILogger<T>`),
-  keyed and scoped services.
+  belongs to the host or to a dependency. Open generic host services such as `ILogger<T>` are
+  supported when the host registers them by implementation type. Not supported yet: keyed and
+  scoped host services.
 - **Host setup:**
   ```csharp
-  services.AddSplicer(o => o.SharedAssemblies.Add("MyApp.Contracts"));
+  services.AddLogging();
+  services.AddSplicer(o => o
+      .ExposeHostService<ILoggerFactory>()
+      .ExposeHostService(typeof(ILogger<>))
+      .SharedAssemblies.Add("MyApp.Contracts"));
+
   var host = provider.GetRequiredService<PluginHost>();
+  host.PluginLoaded += (_, e) => Console.WriteLine($"Loaded {e.Plugin.Id}");
   host.LoadAll("plugins");
   var commands = host.GetServices<ICommand>();
   ```
+- **Lifecycle:** `IPlugin.ConfigureServices` → `OnStarted` → … → `OnStopping` → container disposed
+  → load context unloaded. The host raises `PluginLoaded`, `PluginUnloading` and `PluginUnloaded`.
 - **Cascading unload:** `host.Unload("Greeter")` first stops and unloads every plug-in that depends
   on it. `result.WaitForCollection()` checks that the assemblies are really gone from memory, and
   `result.StillAlive` names the ones that are still being held.
@@ -61,3 +70,5 @@ full trust inside the host process. Only load plug-ins you trust.
 ```sh
 dotnet test
 ```
+
+See [CLAUDE.md](CLAUDE.md) for the coding rules.

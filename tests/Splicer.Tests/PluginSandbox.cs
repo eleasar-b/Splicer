@@ -1,19 +1,12 @@
-global using Xunit;
 using System.Reflection;
 
 namespace Splicer.Tests;
 
-[AttributeUsage(AttributeTargets.Assembly)]
-public sealed class PluginOutputAttribute(string path) : Attribute
-{
-    public string Path { get; } = path;
-}
-
 /// <summary>Copies the built sample plug-ins into a separate temporary folder per test.</summary>
-public sealed class PluginSandbox : IDisposable
+internal sealed class PluginSandbox : IDisposable
 {
-    public string Root { get; } = Directory.CreateTempSubdirectory("splicer-tests-").FullName;
-
+    /// <summary>Initializes a sandbox with copies of the given sample plug-ins.</summary>
+    /// <param name="plugins">Names of the sample plug-ins to copy.</param>
     public PluginSandbox(params string[] plugins)
     {
         var source = typeof(PluginSandbox).Assembly.GetCustomAttribute<PluginOutputAttribute>()!.Path;
@@ -23,14 +16,29 @@ public sealed class PluginSandbox : IDisposable
             var to = Path.Combine(Root, plugin);
             Directory.CreateDirectory(to);
             foreach (var file in Directory.GetFiles(from))
+            {
                 File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+            }
         }
     }
 
+    /// <summary>Gets the folder that contains one subfolder per plug-in.</summary>
+    public string Root { get; } = Directory.CreateTempSubdirectory("splicer-tests-").FullName;
+
+    /// <summary>Gets the folder of one plug-in.</summary>
+    /// <param name="plugin">The plug-in name.</param>
     public string this[string plugin] => Path.Combine(Root, plugin);
 
+    /// <inheritdoc />
     public void Dispose()
     {
-        try { Directory.Delete(Root, recursive: true); } catch (IOException) { }
+        try
+        {
+            Directory.Delete(Root, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Best effort; the OS cleans up temp folders eventually.
+        }
     }
 }

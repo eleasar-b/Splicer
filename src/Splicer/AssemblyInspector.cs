@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -10,23 +9,23 @@ namespace Splicer;
 /// </summary>
 internal static class AssemblyInspector
 {
-    internal sealed record AssemblyFacts(
-        string Name,
-        string Path,
-        bool IsContract,
-        string? PluginId,
-        bool HasPluginEntry,
-        IReadOnlyList<string> References);
-
-    /// <summary>Returns null if the file is not a .NET assembly (e.g. a native DLL).</summary>
+    /// <summary>Reads the facts of one assembly file.</summary>
+    /// <param name="path">Path of the file.</param>
+    /// <returns>The facts, or null if the file is not a .NET assembly (e.g. a native DLL).</returns>
     public static AssemblyFacts? TryRead(string path)
     {
         using var stream = File.OpenRead(path);
         using var pe = new PEReader(stream);
-        if (!pe.HasMetadata) return null;
+        if (!pe.HasMetadata)
+        {
+            return null;
+        }
 
         var md = pe.GetMetadataReader();
-        if (!md.IsAssembly) return null;
+        if (!md.IsAssembly)
+        {
+            return null;
+        }
 
         var assembly = md.GetAssemblyDefinition();
         var isContract = false;
@@ -41,7 +40,7 @@ internal static class AssemblyInspector
                     isContract = true;
                     break;
                 case ("Splicer", "SplicerPluginAttribute"):
-                    var value = attribute.DecodeValue(StringTypeProvider.Instance);
+                    var value = attribute.DecodeValue(AttributeArgumentTypeProvider.Instance);
                     pluginId = value.FixedArguments.FirstOrDefault().Value as string;
                     break;
             }
@@ -61,8 +60,15 @@ internal static class AssemblyInspector
         {
             var type = md.GetTypeDefinition(handle);
             var attributes = type.Attributes;
-            if ((attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public) continue;
-            if ((attributes & (TypeAttributes.Abstract | TypeAttributes.Interface)) != 0) continue;
+            if ((attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public)
+            {
+                continue;
+            }
+
+            if ((attributes & (TypeAttributes.Abstract | TypeAttributes.Interface)) != 0)
+            {
+                continue;
+            }
 
             foreach (var implHandle in type.GetInterfaceImplementations())
             {
@@ -71,7 +77,9 @@ internal static class AssemblyInspector
                 {
                     var reference = md.GetTypeReference((TypeReferenceHandle)iface);
                     if (md.GetString(reference.Namespace) == "Splicer" && md.GetString(reference.Name) == "IPlugin")
+                    {
                         return true;
+                    }
                 }
             }
         }
@@ -101,21 +109,5 @@ internal static class AssemblyInspector
                 ? (md.GetString(d.Namespace), md.GetString(d.Name)) : default,
             _ => ("", ""),
         };
-    }
-
-    /// <summary>Just enough of a type provider to decode attribute arguments of simple types.</summary>
-    private sealed class StringTypeProvider : ICustomAttributeTypeProvider<string>
-    {
-        public static readonly StringTypeProvider Instance = new();
-        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
-        public string GetSystemType() => "System.Type";
-        public string GetSZArrayType(string elementType) => elementType + "[]";
-        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
-            => reader.GetString(reader.GetTypeDefinition(handle).Name);
-        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
-            => reader.GetString(reader.GetTypeReference(handle).Name);
-        public string GetTypeFromSerializedName(string name) => name;
-        public PrimitiveTypeCode GetUnderlyingEnumType(string type) => PrimitiveTypeCode.Int32;
-        public bool IsSystemType(string type) => type == "System.Type";
     }
 }

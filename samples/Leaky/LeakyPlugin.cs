@@ -4,14 +4,24 @@ using Splicer;
 
 namespace Leaky;
 
-/// <summary>Broken on purpose: subscribes to the static host event and forgets to unsubscribe in Stop().</summary>
+/// <summary>Broken on purpose: subscribes to a static host event and forgets to unsubscribe.</summary>
 public sealed class LeakyPlugin : IPlugin
 {
     private int _ticks;
 
-    public void ConfigureServices(IServiceCollection services) { }
-    public void Start(IServiceProvider services) => HostEvents.Tick += OnTick;
-    public void Stop() { /* HostEvents.Tick -= OnTick; missing on purpose */ }
+    /// <inheritdoc />
+    public void ConfigureServices(IServiceCollection services)
+    {
+    }
+
+    /// <inheritdoc />
+    public void OnStarted(IServiceProvider services) => HostEvents.Tick += OnTick;
+
+    /// <inheritdoc />
+    public void OnStopping()
+    {
+        // HostEvents.Tick -= OnTick; is missing on purpose.
+    }
 
     private void OnTick() => _ticks++;
 }

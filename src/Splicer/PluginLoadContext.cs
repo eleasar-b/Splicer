@@ -16,8 +16,10 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     private readonly IReadOnlySet<string> _shared;
     private readonly IReadOnlyList<PluginLoadContext> _dependencies;
 
-    public PluginDescriptor Descriptor { get; }
-
+    /// <summary>Initializes a new collectible load context for a plug-in.</summary>
+    /// <param name="descriptor">The plug-in.</param>
+    /// <param name="sharedAssemblies">Assembly names that always come from the default context.</param>
+    /// <param name="dependencies">The load contexts of the plug-ins this plug-in depends on.</param>
     public PluginLoadContext(
         PluginDescriptor descriptor,
         IReadOnlySet<string> sharedAssemblies,
@@ -30,16 +32,25 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         _resolver = new AssemblyDependencyResolver(descriptor.AssemblyPath);
     }
 
+    /// <summary>Gets the plug-in this context belongs to.</summary>
+    public PluginDescriptor Descriptor { get; }
+
     /// <summary>Searches the dependencies recursively for a plug-in that exports the assembly.</summary>
     private PluginLoadContext? FindExporter(string assemblyName)
     {
         foreach (var dep in _dependencies)
         {
             if (dep.Descriptor.Exports.Contains(assemblyName, StringComparer.OrdinalIgnoreCase))
+            {
                 return dep;
+            }
+
             if (dep.FindExporter(assemblyName) is { } transitive)
+            {
                 return transitive;
+            }
         }
+
         return null;
     }
 
@@ -48,13 +59,19 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         var name = assemblyName.Name!;
 
         if (_shared.Contains(name))
+        {
             return null; // default context
+        }
 
         if (FindExporter(name) is { } exporter)
+        {
             return exporter.LoadFromAssemblyName(assemblyName);
+        }
 
         if (_resolver.ResolveAssemblyToPath(assemblyName) is { } path)
+        {
             return LoadWithoutLocking(path);
+        }
 
         return null; // framework assemblies etc. come from the default context
     }
@@ -77,7 +94,10 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         using var dll = new MemoryStream(File.ReadAllBytes(path));
         var pdbPath = Path.ChangeExtension(path, ".pdb");
         if (!File.Exists(pdbPath))
+        {
             return LoadFromStream(dll);
+        }
+
         using var pdb = new MemoryStream(File.ReadAllBytes(pdbPath));
         return LoadFromStream(dll, pdb);
     }

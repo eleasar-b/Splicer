@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Greeter.Contracts/Greeter.Contracts.csproj" />
+    <!-- Shared by the host, so never copied into the plug-in folder -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="$(MsExtensionsVersion)" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

@@ -14,32 +14,39 @@ namespace Splicer;
 /// </summary>
 public sealed record PluginDescriptor
 {
+    /// <summary>Gets the plug-in's unique id.</summary>
     public required string Id { get; init; }
 
-    /// <summary>Full path of the plug-in folder.</summary>
+    /// <summary>Gets the full path of the plug-in folder.</summary>
     public required string Directory { get; init; }
 
-    /// <summary>Full path of the main assembly.</summary>
+    /// <summary>Gets the full path of the main assembly.</summary>
     public required string AssemblyPath { get; init; }
 
-    /// <summary>Names of the contract assemblies this plug-in shares with other plug-ins.</summary>
+    /// <summary>Gets the names of the contract assemblies this plug-in shares with other plug-ins.</summary>
     public required IReadOnlyList<string> Exports { get; init; }
 
     /// <summary>
-    /// Names of assemblies the plug-in references but does not ship. Some of them are other
+    /// Gets the names of assemblies the plug-in references but does not ship. Some of them are other
     /// plug-ins' contracts; the rest come from the host or the framework.
     /// </summary>
     public required IReadOnlyList<string> References { get; init; }
 
-    public static PluginDescriptor Read(string pluginDirectory)
+    /// <summary>Inspects a plug-in folder without loading any of its assemblies.</summary>
+    /// <param name="pluginDirectory">The plug-in folder.</param>
+    /// <returns>The descriptor.</returns>
+    /// <exception cref="PluginException">The folder does not contain a plug-in.</exception>
+    internal static PluginDescriptor Read(string pluginDirectory)
     {
         var dir = Path.GetFullPath(pluginDirectory);
         if (!System.IO.Directory.Exists(dir))
+        {
             throw new PluginException($"Plug-in folder '{dir}' does not exist.");
+        }
 
         var assemblies = System.IO.Directory.EnumerateFiles(dir, "*.dll")
             .Select(AssemblyInspector.TryRead)
-            .OfType<AssemblyInspector.AssemblyFacts>()
+            .OfType<AssemblyFacts>()
             .ToList();
 
         var folderName = Path.GetFileName(dir);

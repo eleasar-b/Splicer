@@ -3,4 +3,7 @@
     <ProjectReference Include="../Splicer.Abstractions/Splicer.Abstractions.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(MsExtensionsVersion)" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Splicer.Tests" />
+  </ItemGroup>
 </Project>

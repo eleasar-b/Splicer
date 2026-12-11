@@ -11,12 +11,3 @@ namespace Splicer;
 /// </remarks>
 [AttributeUsage(AttributeTargets.Assembly)]
 public sealed class SplicerContractAttribute : Attribute;
-
-/// <summary>
-/// Optional. Overrides the plug-in id, which by default is the name of the plug-in's main assembly.
-/// </summary>
-[AttributeUsage(AttributeTargets.Assembly)]
-public sealed class SplicerPluginAttribute(string id) : Attribute
-{
-    public string Id { get; } = id;
-}

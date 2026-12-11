@@ -1,0 +1,26 @@
+using Greeter.Contracts;
+using Microsoft.Extensions.Logging;
+using Samples.HostContracts;
+
+namespace Greeter;
+
+/// <summary>
+/// Injects a host service and a host logger, and is disposed together with the plug-in's container.
+/// </summary>
+/// <param name="phrase">The greeting phrase provided by the host.</param>
+/// <param name="logger">A logger created through the host's logging setup.</param>
+internal sealed partial class GreeterService(IGreetingPhrase phrase, ILogger<GreeterService> logger) : IGreeter, IDisposable
+{
+    /// <inheritdoc />
+    public string Greet(string name)
+    {
+        LogGreeting(logger, name);
+        return $"{phrase.Phrase}, {name}!";
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => HostEvents.ReportDisposed();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Greeting {Name}")]
+    private static partial void LogGreeting(ILogger logger, string name);
+}
