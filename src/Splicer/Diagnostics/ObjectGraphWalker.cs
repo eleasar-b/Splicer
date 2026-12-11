@@ -126,19 +126,36 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
 
     private void Enqueue(List<GraphNode> nodes, Queue<int> queue, GraphNode node, object? value)
     {
-        if (value is null || IsScalar(value.GetType()) || (_skipInternals && internals.Contains(value, ReferenceEqualityComparer.Instance)))
+        if (value is null || TryGetType(value) is not { } type || IsScalar(type)
+            || (_skipInternals && internals.Contains(value, ReferenceEqualityComparer.Instance)))
         {
             return;
         }
 
         // Boxed value types are fresh copies every time; only reference types can form cycles.
-        if (!value.GetType().IsValueType && !_visited.Add(value))
+        if (!type.IsValueType && !_visited.Add(value))
         {
             return;
         }
 
         nodes.Add(node);
         queue.Enqueue(nodes.Count - 1);
+    }
+
+    /// <summary>
+    /// Gets the type of an object found in the heap graph, or null for runtime-internal objects
+    /// without one: since .NET 11, runtime-async continuations throw from <see cref="object.GetType"/>.
+    /// </summary>
+    private static Type? TryGetType(object value)
+    {
+        try
+        {
+            return value.GetType();
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private FieldInfo[] Fields(Type type)
