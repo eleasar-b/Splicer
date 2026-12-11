@@ -4,6 +4,7 @@ namespace Samples.HostContracts;
 public static class HostEvents
 {
     private static int s_disposed;
+    private static volatile bool s_leaksReleased;
 
     /// <summary>A static host event. A plug-in that subscribes here and never unsubscribes blocks unloading.</summary>
     public static event Action? Tick;
@@ -16,6 +17,15 @@ public static class HostEvents
 
     /// <summary>Called by sample services when they are disposed.</summary>
     public static void ReportDisposed() => Interlocked.Increment(ref s_disposed);
+
+    /// <summary>Gets a value indicating whether the leaking samples should stop their timers and threads.</summary>
+    public static bool LeaksReleased => s_leaksReleased;
+
+    /// <summary>Tells the leaking samples to stop their timers and threads.</summary>
+    public static void ReleaseLeaks() => s_leaksReleased = true;
+
+    /// <summary>Lets the leaking samples run again until <see cref="ReleaseLeaks"/> is called.</summary>
+    public static void ResetLeaks() => s_leaksReleased = false;
 
     /// <summary>Removes all <see cref="Tick"/> subscribers.</summary>
     public static void ClearTick() => Tick = null;

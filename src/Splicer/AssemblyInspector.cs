@@ -12,7 +12,20 @@ internal static class AssemblyInspector
     /// <summary>Reads the facts of one assembly file.</summary>
     /// <param name="path">Path of the file.</param>
     /// <returns>The facts, or null if the file is not a .NET assembly (e.g. a native DLL).</returns>
+    /// <exception cref="PluginException">The file is damaged or incomplete.</exception>
     public static AssemblyFacts? TryRead(string path)
+    {
+        try
+        {
+            return Read(path);
+        }
+        catch (BadImageFormatException ex)
+        {
+            throw new PluginException($"'{path}' is not a valid DLL: {ex.Message}", ex);
+        }
+    }
+
+    private static AssemblyFacts? Read(string path)
     {
         using var stream = File.OpenRead(path);
         using var pe = new PEReader(stream);

@@ -1,3 +1,5 @@
+using Splicer.Diagnostics;
+
 namespace Splicer;
 
 /// <summary>Result of <see cref="PluginHost.Unload"/>.</summary>
@@ -6,9 +8,9 @@ public sealed class UnloadResult
     private readonly List<(string Id, WeakReference Context)> _contexts = [];
     private readonly List<(string PluginId, Exception Error)> _stopErrors = [];
 
-    internal UnloadResult()
-    {
-    }
+    private readonly LeakDetector _leakDetector;
+
+    internal UnloadResult(LeakDetector leakDetector) => _leakDetector = leakDetector;
 
     /// <summary>Gets the unloaded plug-ins in unload order (dependents first).</summary>
     public IReadOnlyList<string> UnloadedPlugins => _contexts.Select(c => c.Id).ToList();
@@ -49,6 +51,23 @@ public sealed class UnloadResult
 
             Thread.Sleep(10);
         }
+    }
+
+    /// <summary>
+    /// Explains why plug-ins are still in memory: searches shared static fields, events, timers, the
+    /// thread pool, host services and the plug-ins that are still loaded for references into each
+    /// plug-in in <see cref="StillAlive"/>. Call it after <see cref="WaitForCollection"/> returned
+    /// false. The search can take a moment in large applications; it is meant for diagnostics.
+    /// </summary>
+    /// <returns>One report per plug-in that is still in memory.</returns>
+    public IReadOnlyList<LeakReport> DiagnoseLeaks()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        return _contexts
+            .Select(c => _leakDetector.Diagnose(c.Id, c.Context))
+            .OfType<LeakReport>()
+            .ToList();
     }
 
     internal void Add(string id, WeakReference context) => _contexts.Add((id, context));
