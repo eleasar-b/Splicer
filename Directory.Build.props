@@ -1,7 +1,8 @@
 <Project>
   <PropertyGroup>
-    <!-- The target is .NET 11. The prototype was built with the .NET 10 SDK; with the
-         .NET 11 SDK installed, use: dotnet build -p:SplicerTfm=net11.0 -->
+    <!-- Single target framework for development builds. The default is net10.0 so that the
+         .NET 10 SDK can build the repository; use -p:SplicerTfm=net11.0 with the .NET 11 SDK.
+         The NuGet packages target several frameworks, see src/Directory.Build.props. -->
     <SplicerTfm Condition="'$(SplicerTfm)' == ''">net10.0</SplicerTfm>
     <TargetFramework>$(SplicerTfm)</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -12,8 +13,15 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
-    <MsExtensionsVersion Condition="'$(SplicerTfm)' == 'net10.0'">10.0.*</MsExtensionsVersion>
-    <MsExtensionsVersion Condition="'$(MsExtensionsVersion)' == ''">11.0.*</MsExtensionsVersion>
+    <!-- Only the projects under src/ produce NuGet packages -->
+    <IsPackable>false</IsPackable>
     <SplicerPluginOutput>$(MSBuildThisFileDirectory)artifacts/plugins/</SplicerPluginOutput>
+  </PropertyGroup>
+  <PropertyGroup>
+    <MsExtensionsVersion Condition="'$(TargetFramework)' == 'net10.0'">10.0.*</MsExtensionsVersion>
+    <MsExtensionsVersion Condition="'$(MsExtensionsVersion)' == ''">11.0.*</MsExtensionsVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 </Project>

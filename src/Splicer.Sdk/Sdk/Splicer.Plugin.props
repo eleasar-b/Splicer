@@ -1,0 +1,15 @@
+<Project>
+  <!-- Defaults for Splicer plug-in projects. Imported before the project file, so everything
+       here can be changed in the project. -->
+  <PropertyGroup>
+    <UsingSplicerSdk>true</UsingSplicerSdk>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Packages whose assemblies the host always provides (Splicer loads them from the default
+         context). Their files are never copied into a plug-in folder. Add your own with
+         <SplicerSharedPackage Include="..." /> or SplicerShared="true" on a PackageReference. -->
+    <SplicerSharedPackage Include="EByte.Splicer.Abstractions" />
+    <SplicerSharedPackage Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+</Project>

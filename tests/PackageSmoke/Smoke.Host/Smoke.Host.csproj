@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="EByte.Splicer" Version="$(SplicerVersion)" />
+    <ProjectReference Include="../Smoke.HostContracts/Smoke.HostContracts.csproj" />
+  </ItemGroup>
+</Project>

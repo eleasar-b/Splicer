@@ -1,0 +1,10 @@
+<Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <SplicerDeployDirectory>$(SmokePluginDirectory)</SplicerDeployDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Provided at run time by the host and by the Greeter plug-in -->
+    <ProjectReference Include="../Smoke.HostContracts/Smoke.HostContracts.csproj" SplicerShared="true" />
+    <ProjectReference Include="../Smoke.Greeter.Contracts/Smoke.Greeter.Contracts.csproj" SplicerShared="true" />
+  </ItemGroup>
+</Project>

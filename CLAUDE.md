@@ -35,4 +35,10 @@ needs a test that unloads and calls `UnloadResult.WaitForCollection`.
 ```sh
 dotnet test                              # .NET 10 SDK
 dotnet test -p:SplicerTfm=net11.0        # .NET 11 SDK
+eng/pack.sh --suffix dev                 # NuGet packages (net10.0 + net11.0, needs the .NET 11 SDK)
+tests/PackageSmoke/run.sh 0.1.0-dev      # end-to-end test of the packages
 ```
+
+The samples use the plug-in SDK's build logic straight from `src/Splicer.Sdk/Sdk`, so a change
+there is covered by `dotnet test`. Releases: [docs/releasing.md](docs/releasing.md). Never push a
+release tag or publish packages without the maintainer's explicit go-ahead.

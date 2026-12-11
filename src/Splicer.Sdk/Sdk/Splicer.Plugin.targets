@@ -1,0 +1,72 @@
+<Project>
+  <!--
+    Build logic for Splicer plug-in projects. Imported after the project file and before the
+    targets of Microsoft.NET.Sdk.
+
+    Properties:
+      SplicerProjectKind           Plugin (default): a plug-in with an IPlugin implementation.
+                                   Contract: a contract assembly; gets [assembly: SplicerContract].
+      SplicerReferenceAbstractions true (default): reference EByte.Splicer.Abstractions at compile
+                                   time only. The host provides it at run time.
+      SplicerDeployDirectory       If set, the build output is copied to
+                                   $(SplicerDeployDirectory)/$(SplicerDeployFolderName)/.
+      SplicerDeployFolderName      The plug-in folder name; defaults to the assembly name, which is
+                                   what Splicer expects for the main assembly.
+
+    Item metadata:
+      SplicerShared="true"         On a ProjectReference or PackageReference whose assemblies come
+                                   from the host or from another plug-in at run time (host
+                                   contracts, other plug-ins' contracts). The reference is used for
+                                   compiling only; its files are not copied into the plug-in folder.
+  -->
+  <PropertyGroup>
+    <SplicerProjectKind Condition="'$(SplicerProjectKind)' == ''">Plugin</SplicerProjectKind>
+    <EnableDynamicLoading Condition="'$(SplicerProjectKind)' == 'Plugin' and '$(EnableDynamicLoading)' == ''">true</EnableDynamicLoading>
+    <SplicerReferenceAbstractions Condition="'$(SplicerReferenceAbstractions)' == ''">true</SplicerReferenceAbstractions>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(SplicerReferenceAbstractions)' == 'true' and '$(SplicerVersion)' != ''">
+    <PackageReference Include="EByte.Splicer.Abstractions" Version="$(SplicerVersion)" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(SplicerProjectKind)' == 'Contract'">
+    <AssemblyAttribute Include="Splicer.SplicerContractAttribute" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Update="@(ProjectReference->WithMetadataValue('SplicerShared', 'true'))" Private="false" />
+    <SplicerSharedPackage Include="@(PackageReference->WithMetadataValue('SplicerShared', 'true'))" />
+  </ItemGroup>
+
+  <Target Name="SplicerValidateProject" BeforeTargets="CoreCompile">
+    <Error Condition="'$(SplicerProjectKind)' != 'Plugin' and '$(SplicerProjectKind)' != 'Contract'"
+           Code="SPLICER001"
+           Text="SplicerProjectKind must be 'Plugin' or 'Contract', not '$(SplicerProjectKind)'." />
+  </Target>
+
+  <!-- Drops the run-time files of shared packages before they are copied to the output folder -->
+  <Target Name="SplicerRemoveSharedPackageAssets" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_SplicerSharedPackageId Include="@(SplicerSharedPackage)" NuGetPackageId="%(Identity)" />
+      <RuntimeCopyLocalItems Remove="@(_SplicerSharedPackageId)" MatchOnMetadata="NuGetPackageId" MatchOnMetadataOptions="CaseInsensitive" />
+      <NativeCopyLocalItems Remove="@(_SplicerSharedPackageId)" MatchOnMetadata="NuGetPackageId" MatchOnMetadataOptions="CaseInsensitive" />
+      <ResourceCopyLocalItems Remove="@(_SplicerSharedPackageId)" MatchOnMetadata="NuGetPackageId" MatchOnMetadataOptions="CaseInsensitive" />
+      <RuntimeTargetsCopyLocalItems Remove="@(_SplicerSharedPackageId)" MatchOnMetadata="NuGetPackageId" MatchOnMetadataOptions="CaseInsensitive" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Copies the plug-in folder to the host's plug-in directory -->
+  <Target Name="SplicerDeploy" AfterTargets="Build" Condition="'$(SplicerDeployDirectory)' != ''">
+    <PropertyGroup>
+      <SplicerDeployFolderName Condition="'$(SplicerDeployFolderName)' == ''">$(TargetName)</SplicerDeployFolderName>
+      <_SplicerDeployPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(SplicerDeployDirectory)', '$(SplicerDeployFolderName)'))</_SplicerDeployPath>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SplicerDeployFile Include="$(OutDir)**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SplicerDeployFile)"
+          DestinationFiles="@(_SplicerDeployFile->'$(_SplicerDeployPath)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="$(MSBuildProjectName) -> $(_SplicerDeployPath)" />
+  </Target>
+</Project>

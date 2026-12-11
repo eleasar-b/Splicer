@@ -5,7 +5,4 @@
     <OutputPath>$(SplicerPluginOutput)Formatting/</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../src/Splicer.Abstractions/Splicer.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
-  </ItemGroup>
 </Project>

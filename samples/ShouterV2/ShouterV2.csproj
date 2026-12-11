@@ -5,6 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shouter/*.cs" />
-    <ProjectReference Include="../Greeter.Contracts.V2/Greeter.Contracts.V2.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="../Greeter.Contracts.V2/Greeter.Contracts.V2.csproj" SplicerShared="true" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,9 @@
+<Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <SplicerDeployDirectory>$(SmokePluginDirectory)</SplicerDeployDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The plug-in's own contract: copied into its folder and exported from there -->
+    <ProjectReference Include="../Smoke.Greeter.Contracts/Smoke.Greeter.Contracts.csproj" />
+  </ItemGroup>
+</Project>

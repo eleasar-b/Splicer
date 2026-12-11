@@ -1,0 +1,7 @@
+<Project>
+  <!-- EByte.Splicer.Sdk: an MSBuild project SDK for Splicer plug-ins and contract assemblies.
+       Use it with <Project Sdk="EByte.Splicer.Sdk/<version>">. It wraps Microsoft.NET.Sdk. -->
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="$(MSBuildThisFileDirectory)Splicer.Version.props" Condition="Exists('$(MSBuildThisFileDirectory)Splicer.Version.props')" />
+  <Import Project="$(MSBuildThisFileDirectory)Splicer.Plugin.props" />
+</Project>
