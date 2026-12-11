@@ -4,7 +4,7 @@ A plug-in framework for modern .NET. Plug-ins are loaded at run time into their 
 `AssemblyLoadContext`s and can be **fully unloaded**, assemblies included. Plug-ins can use each
 other directly through interfaces, without RPC.
 
-> Status: early development (step 2 of 4). Built with the .NET 10 SDK; the target is .NET 11
+> Status: early development (step 3 of 4). Built with the .NET 10 SDK; the target is .NET 11
 > (`dotnet build -p:SplicerTfm=net11.0`).
 
 ## Concept
@@ -58,6 +58,34 @@ other directly through interfaces, without RPC.
   on it. `result.WaitForCollection()` checks that the assemblies are really gone from memory, and
   `result.StillAlive` names the ones that are still being held.
 - DLLs are loaded from a stream, so the files are not locked.
+- **Extension points:** a plug-in that wants *all* implementations of an interface (e.g. every
+  `IFormatter`) injects `IExtensions<IFormatter>`. `GetAll()` returns the current implementations
+  of all loaded plug-ins, without a dependency on each implementer. `Changed` reports `Added` after
+  an implementer was loaded and `Removed` before one is unloaded. Do not store the instances;
+  call `GetAll()` again. Handlers are removed automatically when the subscribing plug-in is
+  unloaded. The host gets the same view with `host.GetExtensions<T>()`.
+  ```csharp
+  internal sealed class FormatterPipeline(IExtensions<IFormatter> formatters) : IPipeline
+  {
+      public string Run(string input) => formatters.GetAll().Aggregate(input, (text, f) => f.Format(text));
+  }
+  ```
+- **Leak diagnostics:** if `WaitForCollection()` returns false, `result.DiagnoseLeaks()` explains
+  why. It searches shared static fields, process-wide events, timers, the thread pool, host
+  services and the plug-ins that are still loaded for references into the unloaded plug-in and
+  reports each chain with its kind (`EventHandler`, `Timer`, `ThreadPoolWorkItem`, `StaticField`,
+  `HostService`, `OtherPlugin`) and a path, for example:
+  ```
+  Plug-in 'Leaky' is still in memory: The event Samples.HostContracts.HostEvents.Tick still has the
+  handler Leaky.LeakyPlugin.OnTick. Remove it in IPlugin.OnStopping.
+  ```
+  A thread that is still running plug-in code cannot be seen from inside the process; the report
+  then says so and points to `dotnet-dump gcroot`.
+- **Hot reload:** `host.Reload("Greeter")` reloads a plug-in and its dependents from their folders.
+  The new files are read and checked first, so a broken or incompatible DLL leaves the running
+  version in place. `new PluginWatcher(host, "plugins")` does this automatically: a replaced DLL
+  reloads its plug-in, a new folder is loaded, a removed folder is unloaded. Events: `Reloaded`,
+  `ReloadFailed`.
 
 ## Security
 
@@ -68,9 +96,9 @@ full trust inside the host process. Only load plug-ins you trust.
 
 | Path | Contents |
 |---|---|
-| `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
-| `src/Splicer` | `PluginHost`, `AddSplicer`, load context, metadata inspection |
-| `samples/` | `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Leaky` (intentional leak), `ShouterV2` (version conflict) |
+| `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `IExtensions<T>`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
+| `src/Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer`, load context, metadata inspection, leak diagnostics (`Splicer.Diagnostics`) |
+| `samples/` | `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict) |
 | `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
 
 ```sh

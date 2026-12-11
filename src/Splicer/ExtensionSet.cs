@@ -1,0 +1,93 @@
+namespace Splicer;
+
+/// <summary>
+/// The <see cref="IExtensions{T}"/> a plug-in gets from its container. The container disposes it
+/// when the plug-in is unloaded, which removes all handlers the plug-in forgot to remove.
+/// </summary>
+/// <typeparam name="T">The extension point.</typeparam>
+/// <param name="registry">The host's registry.</param>
+internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<T>, IExtensionSubscriber, IDisposable
+    where T : class
+{
+    private readonly Lock _gate = new();
+    private EventHandler<ExtensionsChangedEventArgs>? _changed;
+    private bool _disposed;
+
+    /// <inheritdoc />
+    public event EventHandler<ExtensionsChangedEventArgs>? Changed
+    {
+        add
+        {
+            lock (_gate)
+            {
+                if (_disposed || value is null)
+                {
+                    return;
+                }
+
+                var first = _changed is null;
+                _changed += value;
+                if (first)
+                {
+                    registry.Subscribe(this);
+                }
+            }
+        }
+
+        remove
+        {
+            lock (_gate)
+            {
+                if (_changed is null)
+                {
+                    return;
+                }
+
+                _changed -= value;
+                if (_changed is null)
+                {
+                    registry.Unsubscribe(this);
+                }
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public Type ServiceType => typeof(T);
+
+    /// <inheritdoc />
+    public IReadOnlyList<T> GetAll() => registry.GetAll<T>();
+
+    /// <inheritdoc />
+    public void Notify(ExtensionsChangedEventArgs args, List<Exception> errors)
+    {
+        EventHandler<ExtensionsChangedEventArgs>? handlers;
+        lock (_gate)
+        {
+            handlers = _changed;
+        }
+
+        foreach (var handler in handlers?.GetInvocationList() ?? [])
+        {
+            try
+            {
+                ((EventHandler<ExtensionsChangedEventArgs>)handler)(this, args);
+            }
+            catch (Exception ex)
+            {
+                errors.Add(ex);
+            }
+        }
+    }
+
+    /// <summary>Removes all handlers and stops notifications.</summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _changed = null;
+            registry.Unsubscribe(this);
+        }
+    }
+}

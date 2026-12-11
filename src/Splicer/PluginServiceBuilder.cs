@@ -10,19 +10,23 @@ internal sealed class PluginServiceBuilder
 {
     private readonly IServiceProvider? _hostProvider;
     private readonly IReadOnlyList<ServiceDescriptor> _hostDescriptors;
+    private readonly ExtensionRegistry _extensions;
 
     /// <summary>Initializes a new instance.</summary>
     /// <param name="hostProvider">The host's provider, or null if the host has no services.</param>
     /// <param name="hostServices">The host's registrations, needed because a provider cannot be enumerated.</param>
     /// <param name="options">Decides which host services are exposed.</param>
     /// <param name="sharedAssemblies">Assemblies shared by host and plug-ins.</param>
+    /// <param name="extensions">Provides <see cref="IExtensions{T}"/> to plug-ins.</param>
     public PluginServiceBuilder(
         IServiceProvider? hostProvider,
         IEnumerable<ServiceDescriptor>? hostServices,
         SplicerOptions options,
-        IReadOnlySet<string> sharedAssemblies)
+        IReadOnlySet<string> sharedAssemblies,
+        ExtensionRegistry extensions)
     {
         _hostProvider = hostProvider;
+        _extensions = extensions;
         _hostDescriptors = hostProvider is null || hostServices is null
             ? []
             : hostServices.Where(d => IsExposed(d, options, sharedAssemblies)).ToList();
@@ -48,6 +52,8 @@ internal sealed class PluginServiceBuilder
         }
 
         services.AddSingleton(new PluginInfo(plugin.Id, plugin.Directory));
+        services.AddSingleton(_extensions);
+        services.AddSingleton(typeof(IExtensions<>), typeof(ExtensionSet<>));
 
         var firstOwn = services.Count;
         instance.ConfigureServices(services);

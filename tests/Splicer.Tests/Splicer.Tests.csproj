@@ -19,6 +19,9 @@
     <ProjectReference Include="../../samples/Formatting.Contracts/Formatting.Contracts.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/UpperCase/UpperCase.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/Reverse/Reverse.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Pipeline/Pipeline.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/LeakyTimer/LeakyTimer.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/LeakyThread/LeakyThread.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyAttribute Include="Splicer.Tests.PluginOutputAttribute">
