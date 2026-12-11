@@ -21,6 +21,7 @@
     <PackageId>EByte.$(MSBuildProjectName)</PackageId>
     <Authors>EByte</Authors>
     <Copyright>Copyright (c) EByte</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/eleasar-b/splicer</PackageProjectUrl>
     <RepositoryUrl>https://github.com/eleasar-b/splicer</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

@@ -148,3 +148,7 @@ eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh 0.1.0-dev   # packages, ne
 ```
 
 See [CLAUDE.md](CLAUDE.md) for the coding rules.
+
+## License
+
+[MIT](LICENSE)
