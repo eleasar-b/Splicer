@@ -1,19 +1,21 @@
 using Greeter.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 using Splicer;
 
 namespace Shouter;
 
-/// <summary>Uses the Greeter plug-in's IGreeter directly, without RPC, and offers the host an ICommand.</summary>
+/// <summary>
+/// Gets the Greeter plug-in's IGreeter injected through its constructor, calls it directly
+/// (no proxy, no RPC) and offers the host an ICommand.
+/// </summary>
 public sealed class ShouterPlugin : IPlugin
 {
-    public void Start(IPluginContext context)
-        => context.Provide<ICommand>(new ShoutCommand(context.Require<IGreeter>()));
+    public void ConfigureServices(IServiceCollection services)
+        => services.AddSingleton<ICommand, ShoutCommand>();
+}
 
-    public void Stop() { }
-
-    private sealed class ShoutCommand(IGreeter greeter) : ICommand
-    {
-        public string Execute(string input) => greeter.Greet(input).ToUpperInvariant();
-    }
+internal sealed class ShoutCommand(IGreeter greeter) : ICommand
+{
+    public string Execute(string input) => greeter.Greet(input).ToUpperInvariant();
 }

@@ -1,17 +1,32 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Splicer;
 
 /// <summary>
 /// Entry point of a plug-in. Every plug-in assembly contains exactly one public, non-abstract
 /// class with a parameterless constructor that implements this interface.
 /// </summary>
+/// <remarks>
+/// Each plug-in gets its own <see cref="IServiceProvider"/>. Its constructors can inject
+/// <list type="bullet">
+///   <item>services registered by the host,</item>
+///   <item>services of plug-ins listed in <c>dependsOn</c>, if their service type lives in an
+///         assembly that the dependency lists in <c>exports</c>,</item>
+///   <item>its own services and <see cref="PluginInfo"/>.</item>
+/// </list>
+/// </remarks>
 public interface IPlugin
 {
-    /// <summary>Called after loading. This is where the plug-in registers its services.</summary>
-    void Start(IPluginContext context);
+    /// <summary>Registers the plug-in's services. Called once, before the plug-in's provider is built.</summary>
+    void ConfigureServices(IServiceCollection services);
+
+    /// <summary>Called after the plug-in's service provider has been built.</summary>
+    void Start(IServiceProvider services) { }
 
     /// <summary>
-    /// Called before unloading. The plug-in must release everything that keeps it alive here:
-    /// event subscriptions on host objects, timers, threads, references to other plug-ins' services.
+    /// Called before unloading, before the plug-in's service provider is disposed. The plug-in must
+    /// release everything that keeps it alive here: event subscriptions on host objects, timers,
+    /// threads. Services implementing <see cref="IDisposable"/> are disposed by the provider.
     /// </summary>
-    void Stop();
+    void Stop() { }
 }

@@ -1,33 +1,56 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Splicer;
 
 /// <summary>
-/// Loads plug-ins into their own collectible load contexts, connects them through services and
-/// unloads them completely again. Thread-safe.
+/// Loads plug-ins into their own collectible load contexts, gives each one its own
+/// Microsoft.Extensions.DependencyInjection container, connects them and unloads them
+/// completely again. Thread-safe.
 /// </summary>
 public sealed class PluginHost : IDisposable
 {
+    /// <summary>Assemblies that are always shared between host and plug-ins.</summary>
+    private static readonly string[] s_alwaysShared =
+    [
+        typeof(IPlugin).Assembly.GetName().Name!,
+        typeof(IServiceCollection).Assembly.GetName().Name!,   // M.E.DependencyInjection.Abstractions
+        typeof(ServiceProvider).Assembly.GetName().Name!,      // M.E.DependencyInjection
+    ];
+
     private readonly object _gate = new();
     private readonly Dictionary<string, LoadedPlugin> _plugins = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<Type, ServiceEntry> _services = [];
+    private readonly List<string> _loadOrder = [];
     private readonly HashSet<string> _shared;
+    private readonly IServiceProvider? _hostProvider;
+    private readonly IReadOnlyList<ServiceDescriptor> _hostDescriptors;
 
-    /// <param name="sharedAssemblies">
-    /// Additional assembly names shared by host and plug-ins (from the default context, not unloadable).
-    /// Splicer.Abstractions is always shared.
-    /// </param>
-    public PluginHost(IEnumerable<string>? sharedAssemblies = null)
+    /// <summary>Creates a host without host services.</summary>
+    public PluginHost(SplicerOptions? options = null)
+        : this(options ?? new SplicerOptions(), hostProvider: null, hostServices: null)
     {
-        _shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { typeof(IPlugin).Assembly.GetName().Name! };
-        if (sharedAssemblies is not null)
-            _shared.UnionWith(sharedAssemblies);
+    }
+
+    /// <param name="options">Splicer options.</param>
+    /// <param name="hostProvider">The host's service provider. Plug-ins can inject its services.</param>
+    /// <param name="hostServices">
+    /// The host's registrations. Splicer needs them to know which host services to make visible
+    /// to plug-ins, because an <see cref="IServiceProvider"/> cannot be enumerated.
+    /// </param>
+    internal PluginHost(SplicerOptions options, IServiceProvider? hostProvider, IEnumerable<ServiceDescriptor>? hostServices)
+    {
+        _shared = new HashSet<string>(s_alwaysShared, StringComparer.OrdinalIgnoreCase);
+        _shared.UnionWith(options.SharedAssemblies);
+        _hostProvider = hostProvider;
+        _hostDescriptors = hostProvider is null || hostServices is null
+            ? []
+            : hostServices.Where(d => IsExposedHostService(d, options)).ToList();
     }
 
     public IReadOnlyCollection<string> LoadedPlugins
     {
-        get { lock (_gate) return [.. _plugins.Keys]; }
+        get { lock (_gate) return [.. _loadOrder]; }
     }
 
     public bool IsLoaded(string pluginId)
@@ -114,6 +137,42 @@ public sealed class PluginHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets a service that a plug-in registered, for use by the host. Only makes sense for service
+    /// types the host can see, i.e. types from shared assemblies. Returns the service of the most
+    /// recently loaded plug-in that registered it.
+    /// </summary>
+    /// <remarks>
+    /// As long as the host holds on to the returned instance, the providing plug-in cannot be
+    /// collected from memory.
+    /// </remarks>
+    public TService? GetService<TService>() where TService : class
+    {
+        lock (_gate)
+        {
+            for (var i = _loadOrder.Count - 1; i >= 0; i--)
+            {
+                var plugin = _plugins[_loadOrder[i]];
+                if (plugin.OwnServiceTypes.Contains(typeof(TService)))
+                    return plugin.Services.GetService<TService>();
+            }
+            return null;
+        }
+    }
+
+    /// <summary>Gets all implementations of a service type across all loaded plug-ins, in load order.</summary>
+    public IReadOnlyList<TService> GetServices<TService>() where TService : class
+    {
+        lock (_gate)
+        {
+            return _loadOrder
+                .Select(id => _plugins[id])
+                .Where(p => p.OwnServiceTypes.Contains(typeof(TService)))
+                .SelectMany(p => p.Services.GetServices<TService>())
+                .ToList();
+        }
+    }
+
     /// <summary>Dependents first, the requested plug-in last.</summary>
     private void CollectUnloadOrder(string id, List<string> order)
     {
@@ -132,33 +191,130 @@ public sealed class PluginHost : IDisposable
         if (_plugins.ContainsKey(manifest.Id))
             throw new PluginException($"Plug-in '{manifest.Id}' is already loaded.");
 
-        var deps = new List<PluginLoadContext>();
+        var deps = new List<LoadedPlugin>();
         foreach (var depId in manifest.DependsOn)
         {
             if (!_plugins.TryGetValue(depId, out var dep))
                 throw new PluginException($"Plug-in '{manifest.Id}' requires '{depId}', which is not loaded.");
-            deps.Add(dep.Context);
+            deps.Add(dep);
         }
 
-        var context = new PluginLoadContext(manifest, _shared, deps);
-        var pluginContext = new PluginContext(this, manifest);
+        var context = new PluginLoadContext(manifest, _shared, deps.Select(d => d.Context).ToList());
+        ServiceProvider? provider = null;
         try
         {
             var assembly = context.LoadMainAssembly();
             var entryType = FindEntryType(assembly, manifest);
             var instance = (IPlugin)Activator.CreateInstance(entryType)!;
 
-            _plugins[manifest.Id] = new LoadedPlugin(manifest, context, instance);
-            instance.Start(pluginContext);
+            var services = new ServiceCollection();
+            AddHostServices(services);
+            foreach (var dep in CollectTransitive(deps))
+                AddExportedServices(services, dep);
+            services.AddSingleton(new PluginInfo(manifest.Id, manifest.Directory));
+
+            var firstOwn = services.Count;
+            instance.ConfigureServices(services);
+            var ownServiceTypes = services.Skip(firstOwn).Select(d => d.ServiceType).ToHashSet();
+
+            provider = services.BuildServiceProvider(new ServiceProviderOptions
+            {
+                ValidateOnBuild = true,
+                ValidateScopes = true,
+            });
+
+            var plugin = new LoadedPlugin(manifest, deps, context, instance, provider, services.Skip(firstOwn).ToList(), ownServiceTypes);
+            _plugins[manifest.Id] = plugin;
+            _loadOrder.Add(manifest.Id);
+            instance.Start(provider);
         }
         catch (Exception ex)
         {
             _plugins.Remove(manifest.Id);
-            RemoveServicesOf(manifest.Id);
+            _loadOrder.Remove(manifest.Id);
+            provider?.Dispose();
             context.Unload();
             throw ex as PluginException ?? new PluginException($"Plug-in '{manifest.Id}' could not be loaded: {ex.Message}", ex);
         }
     }
+
+    private static IEnumerable<LoadedPlugin> CollectTransitive(IEnumerable<LoadedPlugin> direct)
+    {
+        var seen = new HashSet<LoadedPlugin>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<LoadedPlugin>(direct);
+        while (stack.TryPop(out var p))
+        {
+            if (!seen.Add(p)) continue;
+            yield return p;
+            foreach (var dep in p.Dependencies)
+                stack.Push(dep);
+        }
+    }
+
+    /// <summary>
+    /// Makes host services resolvable in a plug-in's container. Only services the options expose
+    /// are forwarded (see <see cref="SplicerOptions"/>).
+    /// </summary>
+    private void AddHostServices(IServiceCollection services)
+    {
+        if (_hostProvider is null) return;
+        foreach (var group in _hostDescriptors.GroupBy(d => d.ServiceType))
+            AddForwarders(services, group.Key, group.ToList(), _hostProvider);
+    }
+
+    /// <summary>
+    /// Makes a dependency's services visible if their service type lives in an assembly the
+    /// dependency exports. Calls go straight to the dependency's instances; no proxies, no RPC.
+    /// </summary>
+    private static void AddExportedServices(IServiceCollection services, LoadedPlugin dependency)
+    {
+        var exports = dependency.Manifest.Exports;
+        foreach (var group in dependency.OwnDescriptors
+                     .Where(IsForwardable)
+                     .Where(d => exports.Contains(d.ServiceType.Assembly.GetName().Name!, StringComparer.OrdinalIgnoreCase))
+                     .GroupBy(d => d.ServiceType))
+            AddForwarders(services, group.Key, group.ToList(), dependency.Services);
+    }
+
+    /// <summary>
+    /// Adds one registration per source registration, so that both <c>T</c> and
+    /// <c>IEnumerable&lt;T&gt;</c> resolve exactly the source's instances.
+    /// </summary>
+    /// <remarks>
+    /// Singletons are forwarded as instances (resolved now). Microsoft DI never disposes instances
+    /// it was handed, so unloading a plug-in cannot dispose a singleton that still belongs to the
+    /// host or to a dependency. Transients are forwarded through a factory; the consumer's container
+    /// then also disposes them, which is fine because Dispose must be idempotent.
+    /// </remarks>
+    private static void AddForwarders(IServiceCollection services, Type serviceType, IReadOnlyList<ServiceDescriptor> sources, IServiceProvider source)
+    {
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var index = i;
+            object Resolve() => sources.Count == 1
+                ? source.GetRequiredService(serviceType)
+                : source.GetServices(serviceType).ElementAt(index)!;
+
+            if (sources[i].Lifetime == ServiceLifetime.Singleton)
+                services.AddSingleton(serviceType, Resolve());
+            else
+                services.AddTransient(serviceType, _ => Resolve());
+        }
+    }
+
+    /// <summary>
+    /// Open generics (e.g. ILogger&lt;T&gt;), keyed and scoped services cannot be forwarded yet.
+    /// </summary>
+    private static bool IsForwardable(ServiceDescriptor d)
+        => !d.ServiceType.ContainsGenericParameters
+           && !d.IsKeyedService
+           && d.Lifetime != ServiceLifetime.Scoped;
+
+    private bool IsExposedHostService(ServiceDescriptor d, SplicerOptions options)
+        => IsForwardable(d)
+           && d.ServiceType != typeof(PluginHost)
+           && (options.ExposedHostServices.Contains(d.ServiceType)
+               || _shared.Contains(d.ServiceType.Assembly.GetName().Name!));
 
     private static Type FindEntryType(Assembly assembly, PluginManifest manifest)
     {
@@ -178,97 +334,33 @@ public sealed class PluginHost : IDisposable
     {
         var plugin = _plugins[id];
         _plugins.Remove(id);
+        _loadOrder.Remove(id);
 
         try { plugin.Instance.Stop(); }
         catch (Exception ex) { result.AddStopError(id, ex); }
 
-        RemoveServicesOf(id);
+        try { plugin.Services.Dispose(); }
+        catch (Exception ex) { result.AddStopError(id, ex); }
+
         plugin.Context.Unload();
         result.Add(id, new WeakReference(plugin.Context, trackResurrection: false));
-    }
-
-    // ---- Service registry ----------------------------------------------------------------------
-
-    /// <summary>
-    /// Gets a service provided by a plug-in, for use by the host. Note: as long as the host holds on
-    /// to the returned instance, the providing plug-in cannot be collected from memory.
-    /// </summary>
-    public TService? GetService<TService>() where TService : class
-    {
-        lock (_gate)
-            return _services.TryGetValue(typeof(TService), out var entry) ? (TService)entry.Instance : null;
-    }
-
-    internal void Provide(PluginManifest owner, Type serviceType, object implementation)
-    {
-        if (!serviceType.IsInstanceOfType(implementation))
-            throw new PluginException($"The implementation does not match '{serviceType}'.");
-        lock (_gate)
-        {
-            if (_services.TryGetValue(serviceType, out var existing))
-                throw new PluginException(
-                    $"'{owner.Id}' wants to provide '{serviceType.FullName}', but '{existing.Owner}' already does.");
-            _services[serviceType] = new ServiceEntry(owner.Id, implementation);
-        }
-    }
-
-    internal object? Find(PluginManifest requester, Type serviceType)
-    {
-        lock (_gate)
-        {
-            if (!_services.TryGetValue(serviceType, out var entry))
-                return null;
-            if (!string.Equals(entry.Owner, requester.Id, StringComparison.OrdinalIgnoreCase)
-                && !DependsOnTransitively(requester, entry.Owner))
-                throw new PluginException(
-                    $"'{requester.Id}' uses '{serviceType.FullName}' from '{entry.Owner}', " +
-                    $"so it must list '{entry.Owner}' in 'dependsOn'.");
-            return entry.Instance;
-        }
-    }
-
-    private bool DependsOnTransitively(PluginManifest m, string targetId)
-    {
-        foreach (var dep in m.DependsOn)
-        {
-            if (string.Equals(dep, targetId, StringComparison.OrdinalIgnoreCase)) return true;
-            if (_plugins.TryGetValue(dep, out var d) && DependsOnTransitively(d.Manifest, targetId)) return true;
-        }
-        return false;
-    }
-
-    private void RemoveServicesOf(string pluginId)
-    {
-        foreach (var key in _services.Where(kv => string.Equals(kv.Value.Owner, pluginId, StringComparison.OrdinalIgnoreCase))
-                                     .Select(kv => kv.Key).ToList())
-            _services.Remove(key);
     }
 
     public void Dispose()
     {
         lock (_gate)
         {
-            while (_plugins.Count > 0)
-                Unload(_plugins.Keys.First());
+            while (_loadOrder.Count > 0)
+                Unload(_loadOrder[0]);
         }
     }
 
-    private sealed record LoadedPlugin(PluginManifest Manifest, PluginLoadContext Context, IPlugin Instance);
-
-    private sealed record ServiceEntry(string Owner, object Instance);
-
-    private sealed class PluginContext(PluginHost host, PluginManifest manifest) : IPluginContext
-    {
-        public string PluginId => manifest.Id;
-
-        public void Provide<TService>(TService implementation) where TService : class
-            => host.Provide(manifest, typeof(TService), implementation);
-
-        public TService? Find<TService>() where TService : class
-            => (TService?)host.Find(manifest, typeof(TService));
-
-        public TService Require<TService>() where TService : class
-            => Find<TService>() ?? throw new PluginException(
-                $"'{manifest.Id}' requires '{typeof(TService).FullName}', but no plug-in provides it.");
-    }
+    private sealed record LoadedPlugin(
+        PluginManifest Manifest,
+        IReadOnlyList<LoadedPlugin> Dependencies,
+        PluginLoadContext Context,
+        IPlugin Instance,
+        ServiceProvider Services,
+        IReadOnlyList<ServiceDescriptor> OwnDescriptors,
+        IReadOnlySet<Type> OwnServiceTypes);
 }

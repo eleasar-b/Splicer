@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 
 namespace Splicer.Tests;
@@ -17,6 +18,20 @@ public sealed class UnloadTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string Shout(PluginHost host, string input) => host.GetService<ICommand>()!.Execute(input);
 
+    private sealed record Phrase(string Value) : IGreetingPhrase
+    {
+        string IGreetingPhrase.Phrase => Value;
+    }
+
+    /// <summary>A host built the way an application would do it: through Microsoft DI.</summary>
+    private static PluginHost CreateHost(string phrase = "Hello")
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IGreetingPhrase>(new Phrase(phrase));
+        services.AddSplicer(o => o.SharedAssemblies.Add("Samples.HostContracts"));
+        return services.BuildServiceProvider().GetRequiredService<PluginHost>();
+    }
+
     private static bool AnyAssemblyNamed(string name)
         => AssemblyLoadContext.All.SelectMany(c => c.Assemblies).Any(a => a.GetName().Name == name);
 
@@ -24,7 +39,7 @@ public sealed class UnloadTests
     public void Plugin_uses_interface_of_other_plugin_directly()
     {
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = new PluginHost();
+        using var host = CreateHost();
 
         host.LoadAll(sandbox.Root);
 
@@ -32,10 +47,58 @@ public sealed class UnloadTests
     }
 
     [Fact]
+    public void Host_services_are_injected_into_plugins()
+    {
+        using var sandbox = new PluginSandbox("Greeter", "Shouter");
+        using var host = CreateHost(phrase: "Hi");
+        host.LoadAll(sandbox.Root);
+
+        Assert.Equal("HI, WORLD!", Shout(host, "World"));
+    }
+
+    [Fact]
+    public void Loading_fails_when_a_host_service_is_missing()
+    {
+        using var sandbox = new PluginSandbox("Greeter");
+        using var host = new PluginHost();
+
+        var ex = Assert.Throws<PluginException>(() => host.Load(sandbox["Greeter"]));
+        Assert.Contains("IGreetingPhrase", ex.Message);
+    }
+
+    [Fact]
+    public void Plugin_container_is_disposed_on_unload()
+    {
+        using var sandbox = new PluginSandbox("Greeter", "Shouter");
+        using var host = CreateHost();
+        host.LoadAll(sandbox.Root);
+        Shout(host, "x");
+        var before = HostEvents.DisposedServices;
+
+        host.Unload("Greeter");
+
+        Assert.Equal(before + 1, HostEvents.DisposedServices);
+    }
+
+    [Fact]
+    public void Unloading_a_dependent_does_not_dispose_the_dependencys_services()
+    {
+        using var sandbox = new PluginSandbox("Greeter", "Shouter");
+        using var host = CreateHost();
+        host.LoadAll(sandbox.Root);
+        Shout(host, "x");
+        var before = HostEvents.DisposedServices;
+
+        host.Unload("Shouter");
+
+        Assert.Equal(before, HostEvents.DisposedServices);
+    }
+
+    [Fact]
     public void Contract_assembly_exists_only_once_in_the_exporting_context()
     {
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = new PluginHost();
+        using var host = CreateHost();
         host.LoadAll(sandbox.Root);
         Shout(host, "x");
 
@@ -51,7 +114,7 @@ public sealed class UnloadTests
     public void Unloading_a_dependency_cascades_and_frees_all_assemblies()
     {
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = new PluginHost();
+        using var host = CreateHost();
         host.LoadAll(sandbox.Root);
         Assert.Equal("HELLO, WORLD!", Shout(host, "World"));
 
@@ -69,7 +132,7 @@ public sealed class UnloadTests
     public void Unloading_a_dependent_keeps_its_dependency()
     {
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = new PluginHost();
+        using var host = CreateHost();
         host.LoadAll(sandbox.Root);
         Shout(host, "x");
 
@@ -85,7 +148,7 @@ public sealed class UnloadTests
     public void Plugins_can_be_reloaded_after_unload()
     {
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = new PluginHost();
+        using var host = CreateHost();
 
         for (var round = 0; round < 3; round++)
         {
@@ -99,7 +162,7 @@ public sealed class UnloadTests
     public void Plugin_files_are_not_locked_while_loaded()
     {
         using var sandbox = new PluginSandbox("Greeter");
-        using var host = new PluginHost();
+        using var host = CreateHost();
         host.Load(sandbox["Greeter"]);
 
         File.Delete(Path.Combine(sandbox["Greeter"], "Greeter.dll"));
@@ -109,7 +172,7 @@ public sealed class UnloadTests
     public void Loading_fails_when_dependency_is_missing()
     {
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = new PluginHost();
+        using var host = CreateHost();
 
         var ex = Assert.Throws<PluginException>(() => host.Load(sandbox["Shouter"]));
         Assert.Contains("Greeter", ex.Message);
@@ -119,7 +182,7 @@ public sealed class UnloadTests
     public void Leaking_plugin_is_reported_as_still_alive()
     {
         using var sandbox = new PluginSandbox("Leaky");
-        using var host = new PluginHost();
+        using var host = CreateHost();
         host.Load(sandbox["Leaky"]);
 
         var result = host.Unload("Leaky");

@@ -1,15 +1,19 @@
 using Greeter.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Samples.HostContracts;
 using Splicer;
 
 namespace Greeter;
 
 public sealed class GreeterPlugin : IPlugin
 {
-    public void Start(IPluginContext context) => context.Provide<IGreeter>(new GreeterService());
-    public void Stop() { }
+    public void ConfigureServices(IServiceCollection services)
+        => services.AddSingleton<IGreeter, GreeterService>();
+}
 
-    private sealed class GreeterService : IGreeter
-    {
-        public string Greet(string name) => $"Hello, {name}!";
-    }
+/// <summary>Injects a host service and is disposed together with the plug-in's container.</summary>
+internal sealed class GreeterService(IGreetingPhrase phrase) : IGreeter, IDisposable
+{
+    public string Greet(string name) => $"{phrase.Phrase}, {name}!";
+    public void Dispose() => HostEvents.ReportDisposed();
 }

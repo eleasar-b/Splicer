@@ -17,8 +17,25 @@ other directly through interfaces, without RPC.
   context.
 - **Exports:** a plug-in shares contract assemblies (e.g. `Greeter.Contracts`). Dependent plug-ins
   get exactly that instance, so the interface types are identical and calls are plain .NET calls.
-- **Services:** `context.Provide<IGreeter>(...)` / `context.Require<IGreeter>()`. A plug-in may only
-  use services of plug-ins it lists in `dependsOn`.
+- **Dependency injection:** Splicer uses Microsoft.Extensions.DependencyInjection. Each plug-in
+  registers its services in `IPlugin.ConfigureServices(IServiceCollection)` and gets its **own
+  container**, which is disposed when the plug-in is unloaded. A plug-in's constructors can inject:
+  - host services whose type lives in a shared assembly, or that the host exposes with
+    `options.ExposeHostService<T>()`,
+  - services of plug-ins listed in `dependsOn`, if the service type lives in an assembly the
+    dependency `exports`,
+  - its own services and `PluginInfo`.
+
+  Singletons are passed on as instances, so unloading a plug-in never disposes a singleton that
+  belongs to the host or to a dependency. Not supported yet: open generics (e.g. `ILogger<T>`),
+  keyed and scoped services.
+- **Host setup:**
+  ```csharp
+  services.AddSplicer(o => o.SharedAssemblies.Add("MyApp.Contracts"));
+  var host = provider.GetRequiredService<PluginHost>();
+  host.LoadAll("plugins");
+  var commands = host.GetServices<ICommand>();
+  ```
 - **Cascading unload:** `host.Unload("Greeter")` first stops and unloads every plug-in that depends
   on it. `result.WaitForCollection()` checks that the assemblies are really gone from memory, and
   `result.StillAlive` names the ones that are still being held.
@@ -33,8 +50,8 @@ full trust inside the host process. Only load plug-ins you trust.
 
 | Path | Contents |
 |---|---|
-| `src/Splicer.Abstractions` | `IPlugin`, `IPluginContext` (shared with the host) |
-| `src/Splicer` | `PluginHost`, load context, manifest |
+| `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo` (shared with the host) |
+| `src/Splicer` | `PluginHost`, `AddSplicer`, load context, manifest |
 | `samples/` | `Greeter` (provides `IGreeter`), `Shouter` (uses `IGreeter`), `Leaky` (intentional leak) |
 | `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
 
