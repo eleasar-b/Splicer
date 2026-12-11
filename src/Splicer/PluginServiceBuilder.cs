@@ -108,10 +108,9 @@ internal sealed class PluginServiceBuilder
     /// </summary>
     private static void AddExportedServices(IServiceCollection services, LoadedPlugin dependency)
     {
-        var exports = dependency.Descriptor.Exports;
         var exported = dependency.OwnDescriptors
             .Where(IsForwardable)
-            .Where(d => exports.Contains(d.ServiceType.Assembly.GetName().Name!, StringComparer.OrdinalIgnoreCase))
+            .Where(d => dependency.Descriptor.ExportsAssembly(d.ServiceType.Assembly.GetName().Name!))
             .GroupBy(d => d.ServiceType);
 
         foreach (var group in exported)

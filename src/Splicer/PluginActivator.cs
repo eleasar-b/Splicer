@@ -5,11 +5,21 @@ namespace Splicer;
 /// <summary>Finds and creates a plug-in's <see cref="IPlugin"/> entry point.</summary>
 internal static class PluginActivator
 {
+    /// <summary>Creates the entry point of a plug-in, or a stand-in for a contract package.</summary>
+    /// <param name="descriptor">The plug-in.</param>
+    /// <param name="context">The plug-in's load context.</param>
+    /// <returns>The new plug-in instance.</returns>
+    /// <exception cref="PluginException">There is no or more than one implementation.</exception>
+    public static IPlugin Create(PluginDescriptor descriptor, PluginLoadContext context)
+        => descriptor.IsContractPackage
+            ? new ContractPackage()
+            : CreateEntryPoint(context.LoadMainAssembly());
+
     /// <summary>Creates the single public <see cref="IPlugin"/> implementation of an assembly.</summary>
     /// <param name="assembly">The plug-in's main assembly.</param>
     /// <returns>The new plug-in instance.</returns>
     /// <exception cref="PluginException">There is no or more than one implementation.</exception>
-    public static IPlugin CreateEntryPoint(Assembly assembly)
+    private static IPlugin CreateEntryPoint(Assembly assembly)
     {
         var candidates = assembly.GetExportedTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IPlugin).IsAssignableFrom(t))

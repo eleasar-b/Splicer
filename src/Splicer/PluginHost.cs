@@ -229,7 +229,7 @@ public sealed class PluginHost : IDisposable
         ServiceProvider? provider = null;
         try
         {
-            var instance = PluginActivator.CreateEntryPoint(context.LoadMainAssembly());
+            var instance = PluginActivator.Create(descriptor, context);
             provider = _serviceBuilder.Build(descriptor, instance, dependencies, out var ownDescriptors);
 
             _plugins[descriptor.Id] = new LoadedPlugin(descriptor, dependencies, context, instance, provider, ownDescriptors);

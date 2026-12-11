@@ -47,35 +47,42 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
     {
         foreach (var contract in plugin.Exports)
         {
-            if (exporters.TryGetValue(contract, out var other) && !string.Equals(other.Id, plugin.Id, StringComparison.OrdinalIgnoreCase))
+            if (exporters.TryGetValue(contract.Name, out var other) && !string.Equals(other.Id, plugin.Id, StringComparison.OrdinalIgnoreCase))
             {
                 throw new PluginException(
-                    $"Both '{other.Id}' and '{plugin.Id}' ship the contract assembly '{contract}'. " +
-                    "Only the providing plug-in may ship it; consumers should reference it with Private=\"false\".");
+                    $"Both '{other.Id}' and '{plugin.Id}' ship the contract assembly '{contract.Name}'. " +
+                    "Only one plug-in may ship it; consumers reference it with Private=\"false\". " +
+                    "If several plug-ins implement it, move it into its own contract package.");
             }
 
-            exporters[contract] = plugin;
+            exporters[contract.Name] = plugin;
         }
     }
 
     /// <summary>
-    /// The plug-ins whose contracts <paramref name="plugin"/> references. A referenced assembly that
-    /// no plug-in exports must be resolvable by the host, otherwise loading would fail later.
+    /// The plug-ins whose contracts <paramref name="plugin"/> references, after checking that the
+    /// provided contract versions are compatible. A referenced assembly that no plug-in exports must
+    /// be resolvable by the host, otherwise loading would fail later.
     /// </summary>
     private List<string> FindDependencies(PluginDescriptor plugin, Dictionary<string, PluginDescriptor> exporters)
     {
         var dependencies = new List<string>();
         foreach (var reference in plugin.References)
         {
-            if (exporters.TryGetValue(reference, out var exporter))
+            if (exporters.TryGetValue(reference.Name, out var exporter))
             {
-                if (!string.Equals(exporter.Id, plugin.Id, StringComparison.OrdinalIgnoreCase)
-                    && !dependencies.Contains(exporter.Id, StringComparer.OrdinalIgnoreCase))
+                if (string.Equals(exporter.Id, plugin.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                CheckVersion(plugin, reference, exporter);
+                if (!dependencies.Contains(exporter.Id, StringComparer.OrdinalIgnoreCase))
                 {
                     dependencies.Add(exporter.Id);
                 }
             }
-            else if (!IsHostAssembly(reference))
+            else if (!IsHostAssembly(reference.Name))
             {
                 throw new PluginException(
                     $"Plug-in '{plugin.Id}' references '{reference}', but neither a loaded plug-in nor the host provides it.");
@@ -83,6 +90,17 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         }
 
         return dependencies;
+    }
+
+    private static void CheckVersion(PluginDescriptor plugin, AssemblyIdentity reference, PluginDescriptor exporter)
+    {
+        var provided = exporter.Exports.First(e => string.Equals(e.Name, reference.Name, StringComparison.OrdinalIgnoreCase));
+        if (!ContractVersionPolicy.IsCompatible(provided.Version, reference.Version))
+        {
+            throw new PluginException(
+                $"Plug-in '{plugin.Id}' was built against {reference}, but '{exporter.Id}' provides {provided}. " +
+                "The major versions must match and the provided version must not be lower.");
+        }
     }
 
     /// <summary>True if the default load context can provide the assembly (framework, host, shared).</summary>

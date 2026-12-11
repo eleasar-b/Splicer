@@ -29,7 +29,8 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         Descriptor = descriptor;
         _shared = sharedAssemblies;
         _dependencies = dependencies;
-        _resolver = new AssemblyDependencyResolver(descriptor.AssemblyPath);
+        _resolver = new AssemblyDependencyResolver(
+            descriptor.AssemblyPath ?? Path.Combine(descriptor.Directory, descriptor.Exports[0].Name + ".dll"));
     }
 
     /// <summary>Gets the plug-in this context belongs to.</summary>
@@ -40,7 +41,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     {
         foreach (var dep in _dependencies)
         {
-            if (dep.Descriptor.Exports.Contains(assemblyName, StringComparer.OrdinalIgnoreCase))
+            if (dep.Descriptor.ExportsAssembly(assemblyName))
             {
                 return dep;
             }
@@ -83,7 +84,8 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
 
     /// <summary>Loads the plug-in's main assembly.</summary>
     public Assembly LoadMainAssembly()
-        => LoadWithoutLocking(Descriptor.AssemblyPath);
+        => LoadWithoutLocking(Descriptor.AssemblyPath
+            ?? throw new InvalidOperationException($"'{Descriptor.Id}' is a contract package without a main assembly."));
 
     /// <summary>
     /// Loads from a stream instead of a path so the DLL file is not locked and a plug-in can

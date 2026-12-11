@@ -47,10 +47,11 @@ internal static class AssemblyInspector
         }
 
         var references = md.AssemblyReferences
-            .Select(h => md.GetString(md.GetAssemblyReference(h).Name))
+            .Select(h => md.GetAssemblyReference(h))
+            .Select(r => new AssemblyIdentity(md.GetString(r.Name), r.Version))
             .ToList();
 
-        return new AssemblyFacts(md.GetString(assembly.Name), path, isContract, pluginId, HasPluginEntry(md), references);
+        return new AssemblyFacts(new AssemblyIdentity(md.GetString(assembly.Name), assembly.Version), path, isContract, pluginId, HasPluginEntry(md), references);
     }
 
     /// <summary>True if the assembly has a public, non-abstract class that implements Splicer.IPlugin.</summary>

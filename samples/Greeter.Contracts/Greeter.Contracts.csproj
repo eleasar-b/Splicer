@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>1.2.0</Version>
+  </PropertyGroup>
   <ItemGroup>
     <!-- Only for [assembly: SplicerContract]; shared by the host, so never copied -->
     <ProjectReference Include="../../src/Splicer.Abstractions/Splicer.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />

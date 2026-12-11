@@ -15,6 +15,10 @@
     <ProjectReference Include="../../samples/Greeter/Greeter.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/Shouter/Shouter.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/Leaky/Leaky.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/ShouterV2/ShouterV2.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Formatting.Contracts/Formatting.Contracts.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/UpperCase/UpperCase.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Reverse/Reverse.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyAttribute Include="Splicer.Tests.PluginOutputAttribute">

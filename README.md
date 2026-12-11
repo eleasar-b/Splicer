@@ -21,6 +21,12 @@ other directly through interfaces, without RPC.
   `Private="false"`, so it does not ship a copy) depends on the plug-in that exports it. It gets
   exactly that assembly instance, so the interface types are identical and calls are plain .NET
   calls. Two plug-ins shipping the same contract are rejected.
+- **Contract versions are checked on load:** a plug-in built against `Contracts 1.3` loads if the
+  exporter provides `1.3` or a later `1.x`; a different major version or a lower version is
+  rejected with a clear error instead of a `MissingMethodException` later.
+- **Contract packages:** a folder that only contains contract assemblies (no `IPlugin`) is a
+  package of its own. Use it for extension points that several plug-ins implement; unloading the
+  package unloads all implementers first.
 - **Dependency injection:** Splicer uses Microsoft.Extensions.DependencyInjection. Each plug-in
   registers its services in `IPlugin.ConfigureServices(IServiceCollection)` and gets its **own
   container**, which is disposed when the plug-in is unloaded. A plug-in's constructors can inject:
@@ -64,7 +70,7 @@ full trust inside the host process. Only load plug-ins you trust.
 |---|---|
 | `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
 | `src/Splicer` | `PluginHost`, `AddSplicer`, load context, metadata inspection |
-| `samples/` | `Greeter` (provides `IGreeter`), `Shouter` (uses `IGreeter`), `Leaky` (intentional leak) |
+| `samples/` | `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Leaky` (intentional leak), `ShouterV2` (version conflict) |
 | `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
 
 ```sh

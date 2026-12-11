@@ -6,9 +6,12 @@ namespace Splicer;
 /// <list type="bullet">
 ///   <item>The main assembly is <c>&lt;FolderName&gt;.dll</c>, or else the only assembly in the folder
 ///         with a public <see cref="IPlugin"/> implementation.</item>
-///   <item>The id is the main assembly's name, unless it has <see cref="SplicerPluginAttribute"/>.</item>
+///   <item>A folder without an <see cref="IPlugin"/> implementation but with contract assemblies is
+///         a contract package: it only provides contracts that several plug-ins share.</item>
+///   <item>The id is the main assembly's name (the folder name for a contract package), unless the
+///         main assembly has <see cref="SplicerPluginAttribute"/>.</item>
 ///   <item>Exports are all assemblies in the folder marked with <see cref="SplicerContractAttribute"/>.</item>
-///   <item>Required contracts are all assemblies referenced from the folder that are not in it.
+///   <item>References are all assemblies referenced from the folder that are not in it.
 ///         The host matches them against other plug-ins' exports to find the dependencies.</item>
 /// </list>
 /// </summary>
@@ -20,22 +23,31 @@ public sealed record PluginDescriptor
     /// <summary>Gets the full path of the plug-in folder.</summary>
     public required string Directory { get; init; }
 
-    /// <summary>Gets the full path of the main assembly.</summary>
-    public required string AssemblyPath { get; init; }
+    /// <summary>Gets the full path of the main assembly, or null for a contract package.</summary>
+    public required string? AssemblyPath { get; init; }
 
-    /// <summary>Gets the names of the contract assemblies this plug-in shares with other plug-ins.</summary>
-    public required IReadOnlyList<string> Exports { get; init; }
+    /// <summary>Gets a value indicating whether the folder only provides contracts and has no entry point.</summary>
+    public bool IsContractPackage => AssemblyPath is null;
+
+    /// <summary>Gets the contract assemblies this plug-in shares with other plug-ins.</summary>
+    public required IReadOnlyList<AssemblyIdentity> Exports { get; init; }
 
     /// <summary>
-    /// Gets the names of assemblies the plug-in references but does not ship. Some of them are other
-    /// plug-ins' contracts; the rest come from the host or the framework.
+    /// Gets the assemblies the plug-in references but does not ship, with the highest version it was
+    /// compiled against. Some of them are other plug-ins' contracts; the rest come from the host.
     /// </summary>
-    public required IReadOnlyList<string> References { get; init; }
+    public required IReadOnlyList<AssemblyIdentity> References { get; init; }
+
+    /// <summary>Checks whether this plug-in exports an assembly.</summary>
+    /// <param name="assemblyName">The assembly's simple name.</param>
+    /// <returns>True if the assembly is one of the exports.</returns>
+    internal bool ExportsAssembly(string assemblyName)
+        => Exports.Any(e => string.Equals(e.Name, assemblyName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Inspects a plug-in folder without loading any of its assemblies.</summary>
     /// <param name="pluginDirectory">The plug-in folder.</param>
     /// <returns>The descriptor.</returns>
-    /// <exception cref="PluginException">The folder does not contain a plug-in.</exception>
+    /// <exception cref="PluginException">The folder contains neither a plug-in nor contracts.</exception>
     internal static PluginDescriptor Read(string pluginDirectory)
     {
         var dir = Path.GetFullPath(pluginDirectory);
@@ -50,30 +62,43 @@ public sealed record PluginDescriptor
             .ToList();
 
         var folderName = Path.GetFileName(dir);
-        var candidates = assemblies.Where(a => a.HasPluginEntry).ToList();
-        var main = candidates.FirstOrDefault(a => string.Equals(a.Name, folderName, StringComparison.OrdinalIgnoreCase))
-            ?? candidates.Count switch
-            {
-                1 => candidates[0],
-                0 => throw new PluginException($"No assembly in '{dir}' contains a public IPlugin implementation."),
-                _ => throw new PluginException(
-                    $"Several assemblies in '{dir}' contain an IPlugin implementation " +
-                    $"({string.Join(", ", candidates.Select(c => c.Name))}). Name the main one like the folder."),
-            };
-
+        var exports = assemblies.Where(a => a.IsContract).Select(a => a.Identity).ToList();
+        var main = FindMainAssembly(dir, folderName, assemblies, hasContracts: exports.Count > 0);
         var local = assemblies.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         return new PluginDescriptor
         {
-            Id = main.PluginId ?? main.Name,
+            Id = main?.PluginId ?? main?.Name ?? folderName,
             Directory = dir,
-            AssemblyPath = main.Path,
-            Exports = assemblies.Where(a => a.IsContract).Select(a => a.Name).ToList(),
+            AssemblyPath = main?.Path,
+            Exports = exports,
             References = assemblies
                 .SelectMany(a => a.References)
-                .Where(r => !local.Contains(r))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(r => !local.Contains(r.Name))
+                .GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.MaxBy(r => r.Version)!)
                 .ToList(),
+        };
+    }
+
+    /// <returns>The main assembly, or null if the folder is a contract package.</returns>
+    private static AssemblyFacts? FindMainAssembly(string dir, string folderName, List<AssemblyFacts> assemblies, bool hasContracts)
+    {
+        var candidates = assemblies.Where(a => a.HasPluginEntry).ToList();
+        var byFolderName = candidates.FirstOrDefault(a => string.Equals(a.Name, folderName, StringComparison.OrdinalIgnoreCase));
+        if (byFolderName is not null)
+        {
+            return byFolderName;
+        }
+
+        return candidates.Count switch
+        {
+            1 => candidates[0],
+            0 when hasContracts => null,
+            0 => throw new PluginException($"'{dir}' contains neither a public IPlugin implementation nor a contract assembly."),
+            _ => throw new PluginException(
+                $"Several assemblies in '{dir}' contain an IPlugin implementation " +
+                $"({string.Join(", ", candidates.Select(c => c.Name))}). Name the main one like the folder."),
         };
     }
 }

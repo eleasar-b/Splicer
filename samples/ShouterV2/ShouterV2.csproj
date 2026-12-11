@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Shouter plug-in compiled against Greeter.Contracts 2.0, used to test the contract version check -->
+  <PropertyGroup>
+    <RootNamespace>Shouter</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shouter/*.cs" />
+    <ProjectReference Include="../Greeter.Contracts.V2/Greeter.Contracts.V2.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

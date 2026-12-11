@@ -14,7 +14,7 @@ public sealed class DescriptorTests
 
         Assert.Equal("Greeter", descriptor.Id);
         Assert.EndsWith("Greeter.dll", descriptor.AssemblyPath);
-        Assert.Equal(["Greeter.Contracts"], descriptor.Exports);
+        Assert.Equal([new AssemblyIdentity("Greeter.Contracts", new Version(1, 2, 0, 0))], descriptor.Exports);
     }
 
     /// <summary>References to other plug-ins' contracts are found in the metadata.</summary>
@@ -26,7 +26,7 @@ public sealed class DescriptorTests
         var descriptor = PluginDescriptor.Read(sandbox["Shouter"]);
 
         Assert.Empty(descriptor.Exports);
-        Assert.Contains("Greeter.Contracts", descriptor.References);
+        Assert.Contains(new AssemblyIdentity("Greeter.Contracts", new Version(1, 2, 0, 0)), descriptor.References);
     }
 
     /// <summary>Two plug-ins may not ship the same contract assembly.</summary>
@@ -41,13 +41,27 @@ public sealed class DescriptorTests
         Assert.Contains("Greeter.Contracts", ex.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A folder without an IPlugin implementation is rejected.</summary>
+    /// <summary>A folder with neither an IPlugin implementation nor contracts is rejected.</summary>
     [Fact]
-    public void Folder_without_plugin_is_rejected()
+    public void Folder_without_plugin_or_contracts_is_rejected()
     {
-        using var sandbox = new PluginSandbox("Greeter");
-        File.Delete(Path.Combine(sandbox["Greeter"], "Greeter.dll"));
+        using var sandbox = new PluginSandbox("Leaky");
+        File.Delete(Path.Combine(sandbox["Leaky"], "Leaky.dll"));
+        File.Copy(typeof(DescriptorTests).Assembly.Location, Path.Combine(sandbox["Leaky"], "Other.dll"));
 
-        Assert.Throws<PluginException>(() => PluginDescriptor.Read(sandbox["Greeter"]));
+        Assert.Throws<PluginException>(() => PluginDescriptor.Read(sandbox["Leaky"]));
+    }
+
+    /// <summary>A folder with only contract assemblies is a contract package named after the folder.</summary>
+    [Fact]
+    public void Folder_with_only_contracts_is_a_contract_package()
+    {
+        using var sandbox = new PluginSandbox("Formatting");
+
+        var descriptor = PluginDescriptor.Read(sandbox["Formatting"]);
+
+        Assert.True(descriptor.IsContractPackage);
+        Assert.Equal("Formatting", descriptor.Id);
+        Assert.Equal(["Formatting.Contracts"], descriptor.Exports.Select(e => e.Name));
     }
 }

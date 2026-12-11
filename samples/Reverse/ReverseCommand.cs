@@ -1,0 +1,12 @@
+using Formatting.Contracts;
+using Samples.HostContracts;
+
+namespace Reverse;
+
+/// <summary>Makes the formatter available to the host.</summary>
+/// <param name="formatter">The plug-in's formatter.</param>
+internal sealed class ReverseCommand(IFormatter formatter) : ICommand
+{
+    /// <inheritdoc />
+    public string Execute(string input) => formatter.Format(input);
+}
