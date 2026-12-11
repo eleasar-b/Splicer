@@ -9,7 +9,7 @@ public sealed class PluginOutputAttribute(string path) : Attribute
     public string Path { get; } = path;
 }
 
-/// <summary>Kopiert die gebauten Beispiel-Plug-ins in einen eigenen temporären Ordner pro Test.</summary>
+/// <summary>Copies the built sample plug-ins into a separate temporary folder per test.</summary>
 public sealed class PluginSandbox : IDisposable
 {
     public string Root { get; } = Directory.CreateTempSubdirectory("splicer-tests-").FullName;

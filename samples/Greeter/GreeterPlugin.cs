@@ -10,6 +10,6 @@ public sealed class GreeterPlugin : IPlugin
 
     private sealed class GreeterService : IGreeter
     {
-        public string Greet(string name) => $"Hallo, {name}!";
+        public string Greet(string name) => $"Hello, {name}!";
     }
 }

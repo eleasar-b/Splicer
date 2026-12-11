@@ -1,17 +1,17 @@
 namespace Splicer;
 
 /// <summary>
-/// Einstiegspunkt eines Plug-ins. Jede Plug-in-Assembly enthält genau eine öffentliche,
-/// nicht-abstrakte Klasse mit parameterlosem Konstruktor, die dieses Interface implementiert.
+/// Entry point of a plug-in. Every plug-in assembly contains exactly one public, non-abstract
+/// class with a parameterless constructor that implements this interface.
 /// </summary>
 public interface IPlugin
 {
-    /// <summary>Wird nach dem Laden aufgerufen. Hier registriert das Plug-in seine Services.</summary>
+    /// <summary>Called after loading. This is where the plug-in registers its services.</summary>
     void Start(IPluginContext context);
 
     /// <summary>
-    /// Wird vor dem Entladen aufgerufen. Das Plug-in muss hier alles lösen, was es am Leben hält:
-    /// Event-Abos auf Host-Objekte, Timer, Threads, Referenzen auf Services anderer Plug-ins.
+    /// Called before unloading. The plug-in must release everything that keeps it alive here:
+    /// event subscriptions on host objects, timers, threads, references to other plug-ins' services.
     /// </summary>
     void Stop();
 }

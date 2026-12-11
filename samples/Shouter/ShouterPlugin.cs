@@ -4,7 +4,7 @@ using Splicer;
 
 namespace Shouter;
 
-/// <summary>Nutzt den IGreeter des Greeter-Plug-ins direkt, ohne RPC, und bietet dem Host ein ICommand an.</summary>
+/// <summary>Uses the Greeter plug-in's IGreeter directly, without RPC, and offers the host an ICommand.</summary>
 public sealed class ShouterPlugin : IPlugin
 {
     public void Start(IPluginContext context)

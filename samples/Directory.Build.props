@@ -1,13 +1,13 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
-  <!-- Gemeinsame Einstellungen für Plug-in-Projekte (alle außer *.Contracts / *.HostContracts) -->
+  <!-- Shared settings for plug-in projects (everything except *.Contracts / *.HostContracts) -->
   <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('Contracts'))">
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <OutputPath>$(SplicerPluginOutput)$(MSBuildProjectName)/</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup Condition="!$(MSBuildProjectName.EndsWith('Contracts'))">
-    <!-- Vom Host geteilte Assemblies: referenzieren, aber nicht in den Plug-in-Ordner kopieren -->
+    <!-- Assemblies shared by the host: reference them, but do not copy them into the plug-in folder -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Splicer.Abstractions/Splicer.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)Samples.HostContracts/Samples.HostContracts.csproj" Private="false" ExcludeAssets="runtime" />
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />

@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <!-- Ziel ist .NET 11. Der Prototyp wurde mit dem .NET-10-SDK gebaut; mit installiertem
-         .NET-11-SDK genügt: dotnet build -p:SplicerTfm=net11.0 -->
+    <!-- The target is .NET 11. The prototype was built with the .NET 10 SDK; with the
+         .NET 11 SDK installed, use: dotnet build -p:SplicerTfm=net11.0 -->
     <SplicerTfm Condition="'$(SplicerTfm)' == ''">net10.0</SplicerTfm>
     <TargetFramework>$(SplicerTfm)</TargetFramework>
     <LangVersion>latest</LangVersion>

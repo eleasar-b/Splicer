@@ -4,7 +4,7 @@ using Samples.HostContracts;
 
 namespace Splicer.Tests;
 
-// Tests, die GC und statische Events beobachten, dürfen nicht parallel laufen.
+// Tests that observe the GC and static events must not run in parallel.
 [CollectionDefinition(nameof(UnloadTests), DisableParallelization = true)]
 public sealed class UnloadCollection;
 
@@ -13,7 +13,7 @@ public sealed class UnloadTests
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(10);
 
-    // Hilfsmethoden mit NoInlining, damit keine Referenz auf Plug-in-Objekte im Stack-Frame des Tests bleibt.
+    // Helpers use NoInlining so that no reference to plug-in objects stays in the test's stack frame.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string Shout(PluginHost host, string input) => host.GetService<ICommand>()!.Execute(input);
 
@@ -28,7 +28,7 @@ public sealed class UnloadTests
 
         host.LoadAll(sandbox.Root);
 
-        Assert.Equal("HALLO, WELT!", Shout(host, "Welt"));
+        Assert.Equal("HELLO, WORLD!", Shout(host, "World"));
     }
 
     [Fact]
@@ -53,13 +53,13 @@ public sealed class UnloadTests
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
         using var host = new PluginHost();
         host.LoadAll(sandbox.Root);
-        Assert.Equal("HALLO, WELT!", Shout(host, "Welt"));
+        Assert.Equal("HELLO, WORLD!", Shout(host, "World"));
 
         var result = host.Unload("Greeter");
 
         Assert.Equal(["Shouter", "Greeter"], result.UnloadedPlugins);
         Assert.Empty(host.LoadedPlugins);
-        Assert.True(result.WaitForCollection(s_timeout), "Noch im Speicher: " + string.Join(", ", result.StillAlive));
+        Assert.True(result.WaitForCollection(s_timeout), "Still in memory: " + string.Join(", ", result.StillAlive));
         Assert.False(AnyAssemblyNamed("Greeter"));
         Assert.False(AnyAssemblyNamed("Greeter.Contracts"));
         Assert.False(AnyAssemblyNamed("Shouter"));
@@ -90,8 +90,8 @@ public sealed class UnloadTests
         for (var round = 0; round < 3; round++)
         {
             host.LoadAll(sandbox.Root);
-            Assert.Equal("HALLO, WELT!", Shout(host, "Welt"));
-            Assert.True(host.Unload("Greeter").WaitForCollection(s_timeout), $"Runde {round}");
+            Assert.Equal("HELLO, WORLD!", Shout(host, "World"));
+            Assert.True(host.Unload("Greeter").WaitForCollection(s_timeout), $"Round {round}");
         }
     }
 
@@ -127,7 +127,7 @@ public sealed class UnloadTests
         Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
         Assert.Equal(["Leaky"], result.StillAlive);
 
-        // Sobald die vergessene Event-Registrierung weg ist, verschwindet auch das Plug-in.
+        // Once the forgotten event subscription is gone, the plug-in is collected too.
         ClearHostEvents();
         Assert.True(result.WaitForCollection(s_timeout));
     }

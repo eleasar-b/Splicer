@@ -1,43 +1,42 @@
 # Splicer
 
-Plug-in-Framework für modernes .NET: Plug-ins werden zur Laufzeit in eigene, entladbare
-`AssemblyLoadContext`s geladen und können **vollständig entladen** werden, samt Assemblies.
-Plug-ins können sich gegenseitig direkt über Interfaces nutzen, ohne RPC.
+A plug-in framework for modern .NET. Plug-ins are loaded at run time into their own collectible
+`AssemblyLoadContext`s and can be **fully unloaded**, assemblies included. Plug-ins can use each
+other directly through interfaces, without RPC.
 
-> Status: Prototyp (Schritt 1). Gebaut mit dem .NET-10-SDK; Ziel ist .NET 11
+> Status: prototype (step 1). Built with the .NET 10 SDK; the target is .NET 11
 > (`dotnet build -p:SplicerTfm=net11.0`).
 
-## Konzept
+## Concept
 
-- Jedes Plug-in liegt in einem eigenen Ordner mit `plugin.json`:
+- Each plug-in lives in its own folder with a `plugin.json`:
   ```jsonc
   { "id": "Shouter", "assembly": "Shouter.dll", "dependsOn": ["Greeter"], "exports": [] }
   ```
-- **Geteilte Assemblies** (`Splicer.Abstractions` und was der Host angibt) kommen aus dem
-  Default-Kontext.
-- **Exports:** Ein Plug-in gibt Contract-Assemblies frei (z. B. `Greeter.Contracts`). Abhängige
-  Plug-ins bekommen genau diese Instanz, dadurch sind die Interface-Typen identisch und Aufrufe
-  sind normale .NET-Aufrufe.
-- **Services:** `context.Provide<IGreeter>(...)` / `context.Require<IGreeter>()`. Ein Plug-in darf
-  nur Services von Plug-ins nutzen, die es in `dependsOn` angibt.
-- **Kaskadierendes Entladen:** `host.Unload("Greeter")` stoppt und entlädt zuerst alle abhängigen
-  Plug-ins. `result.WaitForCollection()` prüft, ob die Assemblies wirklich aus dem Speicher sind,
-  `result.StillAlive` nennt die, die noch festgehalten werden.
-- DLLs werden per Stream geladen und daher nicht gesperrt.
+- **Shared assemblies** (`Splicer.Abstractions` and any the host names) come from the default
+  context.
+- **Exports:** a plug-in shares contract assemblies (e.g. `Greeter.Contracts`). Dependent plug-ins
+  get exactly that instance, so the interface types are identical and calls are plain .NET calls.
+- **Services:** `context.Provide<IGreeter>(...)` / `context.Require<IGreeter>()`. A plug-in may only
+  use services of plug-ins it lists in `dependsOn`.
+- **Cascading unload:** `host.Unload("Greeter")` first stops and unloads every plug-in that depends
+  on it. `result.WaitForCollection()` checks that the assemblies are really gone from memory, and
+  `result.StillAlive` names the ones that are still being held.
+- DLLs are loaded from a stream, so the files are not locked.
 
-## Sicherheit
+## Security
 
-`AssemblyLoadContext` isoliert Abhängigkeiten, ist aber **keine Sicherheits-Sandbox**. Plug-ins
-laufen mit vollen Rechten im Host-Prozess. Lade nur Plug-ins, denen du vertraust.
+`AssemblyLoadContext` isolates dependencies but is **not a security sandbox**. Plug-ins run with
+full trust inside the host process. Only load plug-ins you trust.
 
-## Aufbau
+## Layout
 
-| Pfad | Inhalt |
+| Path | Contents |
 |---|---|
-| `src/Splicer.Abstractions` | `IPlugin`, `IPluginContext` (vom Host geteilt) |
-| `src/Splicer` | `PluginHost`, Ladekontext, Manifest |
-| `samples/` | `Greeter` (bietet `IGreeter`), `Shouter` (nutzt `IGreeter`), `Leaky` (absichtliches Leck) |
-| `tests/Splicer.Tests` | Tests zu Laden, Plug-in-Referenzen und Entladen |
+| `src/Splicer.Abstractions` | `IPlugin`, `IPluginContext` (shared with the host) |
+| `src/Splicer` | `PluginHost`, load context, manifest |
+| `samples/` | `Greeter` (provides `IGreeter`), `Shouter` (uses `IGreeter`), `Leaky` (intentional leak) |
+| `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
 
 ```sh
 dotnet test

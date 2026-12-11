@@ -1,23 +1,23 @@
 namespace Splicer;
 
-/// <summary>Die Sicht eines Plug-ins auf den Host.</summary>
+/// <summary>A plug-in's view of the host.</summary>
 public interface IPluginContext
 {
-    /// <summary>Id dieses Plug-ins aus dem Manifest.</summary>
+    /// <summary>This plug-in's id from its manifest.</summary>
     string PluginId { get; }
 
     /// <summary>
-    /// Stellt einen Service für andere Plug-ins bereit. Der Service-Typ sollte in einer
-    /// exportierten Contract-Assembly liegen, damit abhängige Plug-ins denselben Typ sehen.
-    /// Beim Entladen des Plug-ins wird die Registrierung automatisch entfernt.
+    /// Provides a service to other plug-ins. The service type should live in an exported
+    /// contract assembly so that dependent plug-ins see the same type.
+    /// The registration is removed automatically when the plug-in is unloaded.
     /// </summary>
     void Provide<TService>(TService implementation) where TService : class;
 
     /// <summary>
-    /// Holt einen Service eines Plug-ins, von dem dieses Plug-in im Manifest abhängt.
+    /// Gets a service from a plug-in that this plug-in depends on in its manifest.
     /// </summary>
     TService Require<TService>() where TService : class;
 
-    /// <summary>Wie <see cref="Require{TService}"/>, liefert aber null, wenn kein Anbieter existiert.</summary>
+    /// <summary>Like <see cref="Require{TService}"/>, but returns null if no provider exists.</summary>
     TService? Find<TService>() where TService : class;
 }

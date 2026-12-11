@@ -1,12 +1,12 @@
 namespace Samples.HostContracts;
 
-/// <summary>Ein Service, den der Host bei Plug-ins abrufen kann. Liegt im Default-Kontext (geteilt).</summary>
+/// <summary>A service the host can get from plug-ins. Lives in the default context (shared).</summary>
 public interface ICommand
 {
     string Execute(string input);
 }
 
-/// <summary>Ein statisches Host-Event. Wer sich hier anmeldet und nicht abmeldet, blockiert das Entladen.</summary>
+/// <summary>A static host event. A plug-in that subscribes here and never unsubscribes blocks unloading.</summary>
 public static class HostEvents
 {
     public static event Action? Tick;

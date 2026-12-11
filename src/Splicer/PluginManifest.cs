@@ -3,24 +3,24 @@ using System.Text.Json.Serialization;
 
 namespace Splicer;
 
-/// <summary>Inhalt der Datei <c>plugin.json</c> im Ordner eines Plug-ins.</summary>
+/// <summary>Contents of the <c>plugin.json</c> file in a plug-in's folder.</summary>
 public sealed record PluginManifest
 {
     public const string FileName = "plugin.json";
 
-    /// <summary>Eindeutige Id des Plug-ins.</summary>
+    /// <summary>Unique id of the plug-in.</summary>
     public required string Id { get; init; }
 
-    /// <summary>Dateiname der Haupt-Assembly, relativ zum Plug-in-Ordner.</summary>
+    /// <summary>File name of the main assembly, relative to the plug-in folder.</summary>
     public required string Assembly { get; init; }
 
-    /// <summary>Ids der Plug-ins, deren Services dieses Plug-in nutzt.</summary>
+    /// <summary>Ids of the plug-ins whose services this plug-in uses.</summary>
     public IReadOnlyList<string> DependsOn { get; init; } = [];
 
     /// <summary>
-    /// Namen der Assemblies, die dieses Plug-in für abhängige Plug-ins freigibt (typischerweise
-    /// Contract-Assemblies mit Interfaces). Abhängige Plug-ins laden diese Assemblies nicht selbst,
-    /// sondern bekommen genau die Instanz aus dem Ladekontext dieses Plug-ins, damit die Typen identisch sind.
+    /// Names of the assemblies this plug-in shares with dependent plug-ins (typically contract
+    /// assemblies with interfaces). Dependent plug-ins do not load these assemblies themselves;
+    /// they get the exact instance from this plug-in's load context, so the types are identical.
     /// </summary>
     public IReadOnlyList<string> Exports { get; init; } = [];
 
@@ -39,13 +39,13 @@ public sealed record PluginManifest
         var dir = Path.GetFullPath(pluginDirectory);
         var path = Path.Combine(dir, FileName);
         if (!File.Exists(path))
-            throw new PluginException($"Kein {FileName} in '{dir}' gefunden.");
+            throw new PluginException($"No {FileName} found in '{dir}'.");
 
         var manifest = JsonSerializer.Deserialize<PluginManifest>(File.ReadAllText(path), s_options)
-            ?? throw new PluginException($"'{path}' ist leer.");
+            ?? throw new PluginException($"'{path}' is empty.");
 
         if (string.IsNullOrWhiteSpace(manifest.Id) || string.IsNullOrWhiteSpace(manifest.Assembly))
-            throw new PluginException($"'{path}' braucht 'id' und 'assembly'.");
+            throw new PluginException($"'{path}' requires 'id' and 'assembly'.");
 
         return manifest with { Directory = dir };
     }

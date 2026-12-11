@@ -10,7 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Splicer/Splicer.csproj" />
     <ProjectReference Include="../../samples/Samples.HostContracts/Samples.HostContracts.csproj" />
-    <!-- Nur bauen, nicht referenzieren: die Tests laden die Plug-ins zur Laufzeit -->
+    <!-- Build only, do not reference: the tests load the plug-ins at run time -->
     <ProjectReference Include="../../samples/Greeter/Greeter.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/Shouter/Shouter.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/Leaky/Leaky.csproj" ReferenceOutputAssembly="false" />

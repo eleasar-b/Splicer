@@ -3,13 +3,13 @@ using Splicer;
 
 namespace Leaky;
 
-/// <summary>Absichtlich fehlerhaft: meldet sich am statischen Host-Event an und vergisst die Abmeldung in Stop().</summary>
+/// <summary>Broken on purpose: subscribes to the static host event and forgets to unsubscribe in Stop().</summary>
 public sealed class LeakyPlugin : IPlugin
 {
     private int _ticks;
 
     public void Start(IPluginContext context) => HostEvents.Tick += OnTick;
-    public void Stop() { /* HostEvents.Tick -= OnTick; fehlt absichtlich */ }
+    public void Stop() { /* HostEvents.Tick -= OnTick; missing on purpose */ }
 
     private void OnTick() => _ticks++;
 }

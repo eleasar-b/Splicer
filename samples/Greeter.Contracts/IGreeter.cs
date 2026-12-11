@@ -1,6 +1,6 @@
 namespace Greeter.Contracts;
 
-/// <summary>Schnittstelle, die das Greeter-Plug-in anderen Plug-ins anbietet.</summary>
+/// <summary>Interface that the Greeter plug-in offers to other plug-ins.</summary>
 public interface IGreeter
 {
     string Greet(string name);

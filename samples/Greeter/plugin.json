@@ -1,6 +1,6 @@
 {
   "id": "Greeter",
   "assembly": "Greeter.dll",
-  // Abhängige Plug-ins bekommen diese Assembly aus dem Ladekontext von Greeter
+  // Dependent plug-ins get this assembly from Greeter's load context
   "exports": [ "Greeter.Contracts" ]
 }

@@ -4,11 +4,11 @@ using System.Runtime.Loader;
 namespace Splicer;
 
 /// <summary>
-/// Entladbarer Ladekontext für genau ein Plug-in.
-/// Auflösungsreihenfolge für eine Assembly:
-///  1. Geteilte Host-Assemblies (z. B. Splicer.Abstractions) kommen aus dem Default-Kontext.
-///  2. Von Abhängigkeiten exportierte Assemblies kommen aus deren Ladekontext (gleiche Typ-Identität).
-///  3. Alles andere wird privat aus dem eigenen Plug-in-Ordner geladen.
+/// Collectible load context for exactly one plug-in.
+/// Resolution order for an assembly:
+///  1. Shared host assemblies (e.g. Splicer.Abstractions) come from the default context.
+///  2. Assemblies exported by dependencies come from their load context (same type identity).
+///  3. Everything else is loaded privately from the plug-in's own folder.
 /// </summary>
 internal sealed class PluginLoadContext : AssemblyLoadContext
 {
@@ -30,7 +30,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         _resolver = new AssemblyDependencyResolver(Path.Combine(manifest.Directory, manifest.Assembly));
     }
 
-    /// <summary>Sucht rekursiv in den Abhängigkeiten nach einem Plug-in, das die Assembly exportiert.</summary>
+    /// <summary>Searches the dependencies recursively for a plug-in that exports the assembly.</summary>
     private PluginLoadContext? FindExporter(string assemblyName)
     {
         foreach (var dep in _dependencies)
@@ -48,7 +48,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         var name = assemblyName.Name!;
 
         if (_shared.Contains(name))
-            return null; // Default-Kontext
+            return null; // default context
 
         if (FindExporter(name) is { } exporter)
             return exporter.LoadFromAssemblyName(assemblyName);
@@ -56,7 +56,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         if (_resolver.ResolveAssemblyToPath(assemblyName) is { } path)
             return LoadWithoutLocking(path);
 
-        return null; // Framework-Assemblies usw. aus dem Default-Kontext
+        return null; // framework assemblies etc. come from the default context
     }
 
     protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
@@ -64,13 +64,13 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
             ? LoadUnmanagedDllFromPath(path)
             : IntPtr.Zero;
 
-    /// <summary>Lädt die Haupt-Assembly des Plug-ins.</summary>
+    /// <summary>Loads the plug-in's main assembly.</summary>
     public Assembly LoadMainAssembly()
         => LoadWithoutLocking(Path.Combine(Manifest.Directory, Manifest.Assembly));
 
     /// <summary>
-    /// Lädt per Stream statt per Pfad, damit die DLL-Datei nicht gesperrt wird und ein Plug-in
-    /// später im laufenden Betrieb ersetzt werden kann.
+    /// Loads from a stream instead of a path so the DLL file is not locked and a plug-in can
+    /// later be replaced while the host is running.
     /// </summary>
     private Assembly LoadWithoutLocking(string path)
     {

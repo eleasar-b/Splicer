@@ -4,8 +4,8 @@ using System.Runtime.CompilerServices;
 namespace Splicer;
 
 /// <summary>
-/// Lädt Plug-ins in eigene, entladbare Ladekontexte, verbindet sie über Services und entlädt sie
-/// wieder vollständig. Thread-sicher.
+/// Loads plug-ins into their own collectible load contexts, connects them through services and
+/// unloads them completely again. Thread-safe.
 /// </summary>
 public sealed class PluginHost : IDisposable
 {
@@ -15,8 +15,8 @@ public sealed class PluginHost : IDisposable
     private readonly HashSet<string> _shared;
 
     /// <param name="sharedAssemblies">
-    /// Zusätzliche Assembly-Namen, die Host und Plug-ins teilen (aus dem Default-Kontext, nicht entladbar).
-    /// Splicer.Abstractions ist immer geteilt.
+    /// Additional assembly names shared by host and plug-ins (from the default context, not unloadable).
+    /// Splicer.Abstractions is always shared.
     /// </param>
     public PluginHost(IEnumerable<string>? sharedAssemblies = null)
     {
@@ -35,8 +35,8 @@ public sealed class PluginHost : IDisposable
         lock (_gate) return _plugins.ContainsKey(pluginId);
     }
 
-    /// <summary>Lädt und startet das Plug-in im angegebenen Ordner. Seine Abhängigkeiten müssen schon geladen sein.</summary>
-    /// <returns>Die Id des Plug-ins.</returns>
+    /// <summary>Loads and starts the plug-in in the given folder. Its dependencies must already be loaded.</summary>
+    /// <returns>The plug-in's id.</returns>
     public string Load(string pluginDirectory)
     {
         var manifest = PluginManifest.Read(pluginDirectory);
@@ -48,8 +48,8 @@ public sealed class PluginHost : IDisposable
     }
 
     /// <summary>
-    /// Lädt alle Plug-ins aus den Unterordnern von <paramref name="rootDirectory"/> in einer Reihenfolge,
-    /// die ihre Abhängigkeiten erfüllt.
+    /// Loads all plug-ins from the subfolders of <paramref name="rootDirectory"/> in an order that
+    /// satisfies their dependencies.
     /// </summary>
     public IReadOnlyList<string> LoadAll(string rootDirectory)
     {
@@ -59,13 +59,13 @@ public sealed class PluginHost : IDisposable
             .ToDictionary(m => m.Id, StringComparer.OrdinalIgnoreCase);
 
         var order = new List<PluginManifest>();
-        var state = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase); // false = in Arbeit, true = fertig
+        var state = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase); // false = visiting, true = done
 
         void Visit(PluginManifest m)
         {
             if (state.TryGetValue(m.Id, out var done))
             {
-                if (!done) throw new PluginException($"Zyklische Abhängigkeit bei '{m.Id}'.");
+                if (!done) throw new PluginException($"Circular dependency at '{m.Id}'.");
                 return;
             }
             state[m.Id] = false;
@@ -93,16 +93,16 @@ public sealed class PluginHost : IDisposable
     }
 
     /// <summary>
-    /// Entlädt ein Plug-in. Alle Plug-ins, die (direkt oder indirekt) davon abhängen, werden vorher
-    /// gestoppt und ebenfalls entladen. Mit <see cref="UnloadResult.WaitForCollection"/> lässt sich
-    /// prüfen, ob die Assemblies tatsächlich aus dem Speicher verschwunden sind.
+    /// Unloads a plug-in. All plug-ins that depend on it (directly or indirectly) are stopped and
+    /// unloaded first. Use <see cref="UnloadResult.WaitForCollection"/> to check whether the
+    /// assemblies are actually gone from memory.
     /// </summary>
     public UnloadResult Unload(string pluginId)
     {
         lock (_gate)
         {
             if (!_plugins.ContainsKey(pluginId))
-                throw new PluginException($"Plug-in '{pluginId}' ist nicht geladen.");
+                throw new PluginException($"Plug-in '{pluginId}' is not loaded.");
 
             var order = new List<string>();
             CollectUnloadOrder(pluginId, order);
@@ -114,7 +114,7 @@ public sealed class PluginHost : IDisposable
         }
     }
 
-    /// <summary>Abhängige zuerst, das angefragte Plug-in zuletzt.</summary>
+    /// <summary>Dependents first, the requested plug-in last.</summary>
     private void CollectUnloadOrder(string id, List<string> order)
     {
         if (order.Contains(id, StringComparer.OrdinalIgnoreCase)) return;
@@ -124,19 +124,19 @@ public sealed class PluginHost : IDisposable
         order.Add(id);
     }
 
-    // NoInlining: lokale Variablen mit Plug-in-Typen dürfen nicht im Stack-Frame des Aufrufers
-    // landen, sonst halten sie den Ladekontext am Leben.
+    // NoInlining: locals holding plug-in types must not end up in the caller's stack frame,
+    // otherwise they keep the load context alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void LoadCore(PluginManifest manifest)
     {
         if (_plugins.ContainsKey(manifest.Id))
-            throw new PluginException($"Plug-in '{manifest.Id}' ist bereits geladen.");
+            throw new PluginException($"Plug-in '{manifest.Id}' is already loaded.");
 
         var deps = new List<PluginLoadContext>();
         foreach (var depId in manifest.DependsOn)
         {
             if (!_plugins.TryGetValue(depId, out var dep))
-                throw new PluginException($"Plug-in '{manifest.Id}' braucht '{depId}', das nicht geladen ist.");
+                throw new PluginException($"Plug-in '{manifest.Id}' requires '{depId}', which is not loaded.");
             deps.Add(dep.Context);
         }
 
@@ -156,7 +156,7 @@ public sealed class PluginHost : IDisposable
             _plugins.Remove(manifest.Id);
             RemoveServicesOf(manifest.Id);
             context.Unload();
-            throw ex as PluginException ?? new PluginException($"Plug-in '{manifest.Id}' konnte nicht geladen werden: {ex.Message}", ex);
+            throw ex as PluginException ?? new PluginException($"Plug-in '{manifest.Id}' could not be loaded: {ex.Message}", ex);
         }
     }
 
@@ -168,8 +168,8 @@ public sealed class PluginHost : IDisposable
         return candidates.Count switch
         {
             1 => candidates[0],
-            0 => throw new PluginException($"'{manifest.Assembly}' enthält keine öffentliche IPlugin-Implementierung."),
-            _ => throw new PluginException($"'{manifest.Assembly}' enthält mehrere IPlugin-Implementierungen."),
+            0 => throw new PluginException($"'{manifest.Assembly}' contains no public IPlugin implementation."),
+            _ => throw new PluginException($"'{manifest.Assembly}' contains more than one IPlugin implementation."),
         };
     }
 
@@ -187,11 +187,11 @@ public sealed class PluginHost : IDisposable
         result.Add(id, new WeakReference(plugin.Context, trackResurrection: false));
     }
 
-    // ---- Service-Registry --------------------------------------------------------------------
+    // ---- Service registry ----------------------------------------------------------------------
 
     /// <summary>
-    /// Holt einen Service, den ein Plug-in bereitstellt, für den Host. Achtung: Solange der Host die
-    /// zurückgegebene Instanz festhält, kann das anbietende Plug-in nicht aus dem Speicher verschwinden.
+    /// Gets a service provided by a plug-in, for use by the host. Note: as long as the host holds on
+    /// to the returned instance, the providing plug-in cannot be collected from memory.
     /// </summary>
     public TService? GetService<TService>() where TService : class
     {
@@ -202,12 +202,12 @@ public sealed class PluginHost : IDisposable
     internal void Provide(PluginManifest owner, Type serviceType, object implementation)
     {
         if (!serviceType.IsInstanceOfType(implementation))
-            throw new PluginException($"Die Implementierung passt nicht zu '{serviceType}'.");
+            throw new PluginException($"The implementation does not match '{serviceType}'.");
         lock (_gate)
         {
             if (_services.TryGetValue(serviceType, out var existing))
                 throw new PluginException(
-                    $"'{owner.Id}' will '{serviceType.FullName}' bereitstellen, aber '{existing.Owner}' tut das schon.");
+                    $"'{owner.Id}' wants to provide '{serviceType.FullName}', but '{existing.Owner}' already does.");
             _services[serviceType] = new ServiceEntry(owner.Id, implementation);
         }
     }
@@ -221,8 +221,8 @@ public sealed class PluginHost : IDisposable
             if (!string.Equals(entry.Owner, requester.Id, StringComparison.OrdinalIgnoreCase)
                 && !DependsOnTransitively(requester, entry.Owner))
                 throw new PluginException(
-                    $"'{requester.Id}' nutzt '{serviceType.FullName}' von '{entry.Owner}', " +
-                    $"muss '{entry.Owner}' dafür aber in 'dependsOn' angeben.");
+                    $"'{requester.Id}' uses '{serviceType.FullName}' from '{entry.Owner}', " +
+                    $"so it must list '{entry.Owner}' in 'dependsOn'.");
             return entry.Instance;
         }
     }
@@ -269,6 +269,6 @@ public sealed class PluginHost : IDisposable
 
         public TService Require<TService>() where TService : class
             => Find<TService>() ?? throw new PluginException(
-                $"'{manifest.Id}' braucht '{typeof(TService).FullName}', aber kein Plug-in stellt das bereit.");
+                $"'{manifest.Id}' requires '{typeof(TService).FullName}', but no plug-in provides it.");
     }
 }
