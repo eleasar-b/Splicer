@@ -6,7 +6,7 @@
 # Usage: eng/pack.sh                    version from src/Directory.Build.props (VersionPrefix)
 #        eng/pack.sh --suffix ci.42     prerelease, e.g. 0.1.0-ci.42
 #        eng/pack.sh --version 0.2.0    exact version, e.g. from a release tag
-# Environment: SPLICER_PACK_TFMS (default net10.0,net11.0)
+# Environment: SPLICER_PACK_TFMS (default "net10.0;net11.0")
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,12 +17,12 @@ case "${1:-}" in
   "") ;;
   *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac
-tfms="${SPLICER_PACK_TFMS:-net10.0,net11.0}"
+# Passed as an environment variable: MSBuild splits -p: values at ';' and ','
+export SplicerTargetFrameworks="${SPLICER_PACK_TFMS:-net10.0;net11.0}"
 
 rm -rf artifacts/packages
 for project in Splicer.Abstractions Splicer Splicer.Sdk; do
-  dotnet pack "src/$project/$project.csproj" -c Release -o artifacts/packages \
-    "-p:SplicerTargetFrameworks=$tfms" ${args[@]+"${args[@]}"}
+  dotnet pack "src/$project/$project.csproj" -c Release -o artifacts/packages ${args[@]+"${args[@]}"}
 done
 
 version="$(dotnet msbuild src/Splicer/Splicer.csproj -getProperty:PackageVersion ${args[@]+"${args[@]}"})"

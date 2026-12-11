@@ -1,11 +1,11 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
-  <!-- Packages are built for several frameworks, e.g. -p:SplicerTargetFrameworks=net10.0,net11.0
-       (needs the .NET 11 SDK; commas avoid quoting semicolons on the command line). Without the
-       property, the single development framework is used. -->
+  <!-- Packages are built for several frameworks, set through the environment variable
+       SplicerTargetFrameworks="net10.0;net11.0" (needs the .NET 11 SDK, see eng/pack.sh). Without
+       it, the single development framework is used. -->
   <PropertyGroup Condition="'$(SplicerTargetFrameworks)' != ''">
-    <TargetFrameworks>$(SplicerTargetFrameworks.Replace(',', ';'))</TargetFrameworks>
+    <TargetFrameworks>$(SplicerTargetFrameworks)</TargetFrameworks>
     <TargetFramework></TargetFramework>
   </PropertyGroup>
 
