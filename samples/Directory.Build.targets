@@ -1,0 +1,3 @@
+<Project>
+  <Import Project="../src/Splicer.Sdk/Sdk/Splicer.Plugin.targets" Condition="'$(UseSplicerSdkFromSource)' == 'true'" />
+</Project>

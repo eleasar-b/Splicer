@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Greeter.Contracts/Greeter.Contracts.csproj" />
-    <!-- Shared by the host, so never copied into the plug-in folder -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="$(MsExtensionsVersion)" ExcludeAssets="runtime" />
+    <!-- Shared by the host, so never copied into the plug-in folder. Part of the shared framework
+         since .NET 11, so only needed before. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="$(MsExtensionsVersion)" SplicerShared="true"
+                      Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))" />
   </ItemGroup>
 </Project>

@@ -1,11 +1,47 @@
 # Splicer
 
+[![CI](https://github.com/eleasar-b/splicer/actions/workflows/ci.yml/badge.svg)](https://github.com/eleasar-b/splicer/actions/workflows/ci.yml)
+
 A plug-in framework for modern .NET. Plug-ins are loaded at run time into their own collectible
 `AssemblyLoadContext`s and can be **fully unloaded**, assemblies included. Plug-ins can use each
 other directly through interfaces, without RPC.
 
-> Status: early development (step 3 of 4). Built with the .NET 10 SDK; the target is .NET 11
-> (`dotnet build -p:SplicerTfm=net11.0`).
+> Status: early development, not yet published on nuget.org. The packages target .NET 10 and
+> .NET 11.
+
+## Getting started
+
+| Package | For | Contents |
+|---|---|---|
+| `EByte.Splicer` | hosts | `PluginHost`, `AddSplicer`, `PluginWatcher`, leak diagnostics |
+| `EByte.Splicer.Abstractions` | hosts and plug-ins | `IPlugin`, `IExtensions<T>`, attributes (comes with both of the others) |
+| `EByte.Splicer.Sdk` | plug-in projects | MSBuild project SDK that removes the plug-in boilerplate |
+
+The host references the library:
+
+```sh
+dotnet add package EByte.Splicer
+```
+
+A plug-in project uses the SDK. It references `EByte.Splicer.Abstractions` at compile time only,
+keeps assemblies that the host provides out of the plug-in folder and can copy the plug-in into
+the host's plug-in directory after each build:
+
+```xml
+<Project Sdk="EByte.Splicer.Sdk/0.1.0">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <SplicerDeployDirectory>../MyApp/bin/Debug/net11.0/plugins</SplicerDeployDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Provided at run time by the host or by another plug-in: compile against it, do not copy -->
+    <ProjectReference Include="../MyApp.Contracts/MyApp.Contracts.csproj" SplicerShared="true" />
+  </ItemGroup>
+</Project>
+```
+
+A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. All options:
+[docs/plugin-sdk.md](docs/plugin-sdk.md).
 
 ## Concept
 
@@ -18,7 +54,7 @@ other directly through interfaces, without RPC.
 - **Contracts:** an assembly with interfaces for other plug-ins is marked with
   `[assembly: SplicerContract]`. The plug-in that ships it in its folder exports it.
 - **Dependencies are inferred:** a plug-in that references a contract assembly (with
-  `Private="false"`, so it does not ship a copy) depends on the plug-in that exports it. It gets
+  `SplicerShared="true"`, so it does not ship a copy) depends on the plug-in that exports it. It gets
   exactly that assembly instance, so the interface types are identical and calls are plain .NET
   calls. Two plug-ins shipping the same contract are rejected.
 - **Contract versions are checked on load:** a plug-in built against `Contracts 1.3` loads if the
@@ -98,11 +134,21 @@ full trust inside the host process. Only load plug-ins you trust.
 |---|---|
 | `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `IExtensions<T>`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
 | `src/Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer`, load context, metadata inspection, leak diagnostics (`Splicer.Diagnostics`) |
-| `samples/` | `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict) |
+| `src/Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
+| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict) |
 | `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
+| `tests/PackageSmoke` | End-to-end test of the packed NuGet packages: plug-ins built with the SDK, loaded and unloaded by a host |
+| `eng/pack.sh` | Packs all three packages into `artifacts/packages` |
+| `.github/workflows` | `ci.yml` (tests on Linux and Windows with .NET 10 and 11, packs, smoke-tests), `publish.yml` (release to nuget.org on a `v*` tag, see [docs/releasing.md](docs/releasing.md)) |
 
 ```sh
-dotnet test
+dotnet test                                      # .NET 10 SDK
+dotnet test -p:SplicerTfm=net11.0                # .NET 11 SDK
+eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh 0.1.0-dev   # packages, needs the .NET 11 SDK
 ```
 
 See [CLAUDE.md](CLAUDE.md) for the coding rules.
+
+## License
+
+[MIT](LICENSE)

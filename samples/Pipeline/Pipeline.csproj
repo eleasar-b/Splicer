@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../Formatting.Contracts/Formatting.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="../Formatting.Contracts/Formatting.Contracts.csproj" SplicerShared="true" />
   </ItemGroup>
 </Project>

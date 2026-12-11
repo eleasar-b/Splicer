@@ -1,5 +1,3 @@
-[assembly: Splicer.SplicerContract]
-
 namespace Formatting.Contracts;
 
 /// <summary>An extension point that several plug-ins implement.</summary>

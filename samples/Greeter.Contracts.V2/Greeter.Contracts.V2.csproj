@@ -7,6 +7,5 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Greeter.Contracts/*.cs" />
-    <ProjectReference Include="../../src/Splicer.Abstractions/Splicer.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>
