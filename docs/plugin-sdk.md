@@ -47,9 +47,13 @@ not copied:
 <ItemGroup>
   <ProjectReference Include="../MyApp.Contracts/MyApp.Contracts.csproj" SplicerShared="true" />
   <ProjectReference Include="../Greeter.Contracts/Greeter.Contracts.csproj" SplicerShared="true" />
-  <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" SplicerShared="true" />
+  <PackageReference Include="MyApp.Contracts" Version="1.0.0" SplicerShared="true" />
 </ItemGroup>
 ```
+
+Since .NET 11, the `Microsoft.Extensions.*.Abstractions` packages (logging, options, configuration,
+DI and others) are part of the shared framework. A `net11.0` plug-in needs no reference to them;
+on `net10.0`, reference them with `SplicerShared="true"`.
 
 On a `ProjectReference` this sets `Private="false"`. On a `PackageReference` it removes the
 package's run-time files from the output. To share a package that you do not reference directly,
