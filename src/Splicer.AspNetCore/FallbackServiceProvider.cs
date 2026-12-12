@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Splicer.AspNetCore;
 
@@ -12,10 +14,10 @@ namespace Splicer.AspNetCore;
 /// The plug-in's container builds them instead if the host exposes the open generic (see
 /// <c>SplicerOptions.ExposeHostService</c>).
 /// <para>
-/// ASP.NET Core's own services, and options of ASP.NET Core types such as <c>IOptions&lt;JsonOptions&gt;</c>,
-/// come from the host first: a plug-in that calls <c>AddOptions</c> would otherwise hide the
-/// application's settings with defaults. <c>IServiceScopeFactory</c> stays the plug-in's, so that
-/// scopes created during the request can resolve the plug-in's services.
+/// Options of ASP.NET Core types, such as <c>IOptions&lt;JsonOptions&gt;</c>, come from the host first
+/// unless the plug-in configures them itself: a plug-in that calls <c>AddOptions</c> would otherwise
+/// hide the application's settings with defaults. Everything else the plug-in registered itself
+/// wins, ASP.NET Core services included (for example its own authorization handlers).
 /// </para>
 /// </remarks>
 /// <param name="plugin">The request's scope of the plug-in's provider.</param>
@@ -23,6 +25,9 @@ namespace Splicer.AspNetCore;
 internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceProvider host)
     : IKeyedServiceProvider, IServiceProviderIsKeyedService
 {
+    // Only types without plug-in types get here (see Resolve), so the cache cannot keep a plug-in alive.
+    private static readonly ConcurrentDictionary<Type, Type?> s_aspNetCoreOptions = new();
+
     /// <inheritdoc />
     public object? GetService(Type serviceType)
     {
@@ -63,7 +68,7 @@ internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceP
            || (!CollectibleTypes.Involves(serviceType)
                && (host.GetService(typeof(IServiceProviderIsKeyedService)) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true);
 
-    private static object? Resolve(Type serviceType, Func<object?> fromPlugin, Func<object?> fromHost)
+    private object? Resolve(Type serviceType, Func<object?> fromPlugin, Func<object?> fromHost)
     {
         if (CollectibleTypes.Involves(serviceType))
         {
@@ -71,30 +76,26 @@ internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceP
         }
 
         Func<object?> pluginFirst = () => TryPlugin(fromPlugin);
-        var hostFirst = IsFrameworkService(serviceType);
+        var hostFirst = s_aspNetCoreOptions.GetOrAdd(serviceType, AspNetCoreOptionsType) is { } options && !PluginConfigures(options);
         var service = hostFirst ? fromHost() : pluginFirst();
         return service is null || IsEmptySequence(service)
             ? (hostFirst ? pluginFirst() : fromHost()) ?? service
             : service;
     }
 
-    /// <summary>True for ASP.NET Core services and for options or sequences of ASP.NET Core types.</summary>
-    private static bool IsFrameworkService(Type serviceType)
-    {
-        if (serviceType == typeof(IServiceScopeFactory))
-        {
-            return false;
-        }
+    /// <summary>Returns <c>T</c> for an options service such as <c>IOptions&lt;T&gt;</c> of an ASP.NET Core type, otherwise null.</summary>
+    private static Type? AspNetCoreOptionsType(Type serviceType)
+        => serviceType.IsConstructedGenericType
+           && serviceType.GetGenericTypeDefinition().Namespace == "Microsoft.Extensions.Options"
+           && serviceType.GenericTypeArguments is [var options]
+           && options.Assembly.GetName().Name?.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal) == true
+            ? options
+            : null;
 
-        if (serviceType.IsConstructedGenericType
-            && (serviceType.GetGenericTypeDefinition() == typeof(IEnumerable<>)
-                || serviceType.GetGenericTypeDefinition().Namespace == "Microsoft.Extensions.Options"))
-        {
-            return serviceType.GenericTypeArguments.All(IsFrameworkService);
-        }
-
-        return serviceType.Assembly.GetName().Name?.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal) == true;
-    }
+    private bool PluginConfigures(Type options)
+        => TryPlugin(() => plugin.GetService(typeof(IServiceProviderIsService))) is IServiceProviderIsService isService
+           && (isService.IsService(typeof(IConfigureOptions<>).MakeGenericType(options))
+               || isService.IsService(typeof(IPostConfigureOptions<>).MakeGenericType(options)));
 
     /// <summary>
     /// Resolves from the plug-in. If the plug-in was unloaded while the request was still running

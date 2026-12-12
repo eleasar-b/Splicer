@@ -57,8 +57,17 @@ DI and others) are part of the shared framework. A `net11.0` plug-in needs no re
 on `net10.0`, reference them with `SplicerShared="true"`.
 
 On a `ProjectReference` this sets `Private="false"` and `ExcludeAssets="runtime"`, so neither the
-project's own assembly nor its package and project dependencies are copied. On a `PackageReference`
-it removes the package's run-time files from the output. To share a package that you do not reference directly,
+project's own assembly nor its package dependencies are copied. The shared project's own project
+references are not covered: .NET adds them to the plug-in as ordinary transitive project references,
+and their assemblies would be copied. List each of them with `SplicerShared="true"` as well:
+
+```xml
+<!-- MyApp.Contracts references MyApp.Core -->
+<ProjectReference Include="../MyApp.Contracts/MyApp.Contracts.csproj" SplicerShared="true" />
+<ProjectReference Include="../MyApp.Core/MyApp.Core.csproj" SplicerShared="true" />
+```
+
+On a `PackageReference` it removes the package's run-time files from the output. To share a package that you do not reference directly,
 add `<SplicerSharedPackage Include="Package.Id" />`.
 
 The host must actually provide what a plug-in shares: list host contract assemblies in

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Splicer;
 
 /// <summary>
@@ -17,6 +19,11 @@ namespace Splicer;
 /// </summary>
 public sealed record PluginDescriptor
 {
+    /// <summary>Initializes a descriptor; only Splicer creates them, from a plug-in folder.</summary>
+    internal PluginDescriptor()
+    {
+    }
+
     /// <summary>Gets the plug-in's unique id.</summary>
     public string Id { get; internal init; } = "";
 
@@ -62,10 +69,18 @@ public sealed record PluginDescriptor
             throw new PluginException($"Plug-in folder '{dir}' does not exist.");
         }
 
-        var assemblies = System.IO.Directory.EnumerateFiles(dir, "*.dll")
-            .Select(AssemblyInspector.TryRead)
-            .OfType<AssemblyFacts>()
-            .ToList();
+        List<AssemblyFacts> assemblies;
+        try
+        {
+            assemblies = ResolveFolderBases(System.IO.Directory.EnumerateFiles(dir, "*.dll")
+                .Select(AssemblyInspector.TryRead)
+                .OfType<AssemblyFacts>()
+                .ToList());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new PluginException($"Plug-in folder '{dir}' cannot be read: {ex.Message}", ex);
+        }
 
         var folderName = Path.GetFileName(dir);
         var contracts = assemblies.Where(a => a.IsContract).ToList();
@@ -92,6 +107,49 @@ public sealed record PluginDescriptor
         };
     }
 
+    /// <summary>
+    /// Marks assemblies whose entry class derives from an IPlugin base class in another assembly of
+    /// the same folder.
+    /// </summary>
+    // shortcut: follows one hop between assemblies; chains through three assemblies are not found.
+    private static List<AssemblyFacts> ResolveFolderBases(List<AssemblyFacts> assemblies)
+    {
+        var bases = assemblies.ToDictionary(a => a.Name, a => a.PluginBaseTypes, StringComparer.OrdinalIgnoreCase);
+        return assemblies
+            .Select(a => !a.HasPluginEntry && a.ExternalBases.Any(b => bases.TryGetValue(b.Assembly, out var types) && types.Contains(b.Type))
+                ? a with { HasPluginEntry = true }
+                : a)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Warns about classes whose base class comes from outside the folder and outside the framework:
+    /// if such a base implements IPlugin, the plug-in is not found and the folder is treated as a
+    /// contract package.
+    /// </summary>
+    private static void WarnAboutUnknownBases(string dir, List<AssemblyFacts> assemblies)
+    {
+        var local = assemblies.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var unknown = assemblies
+            .SelectMany(a => a.ExternalBases)
+            .Where(b => !local.Contains(b.Assembly) && !IsFrameworkAssembly(b.Assembly))
+            .Select(b => $"{b.Type} ({b.Assembly})")
+            .Distinct()
+            .ToList();
+        if (unknown.Count > 0)
+        {
+            Trace.TraceWarning(
+                $"Splicer: '{dir}' is loaded as a contract package, but it has classes deriving from base classes " +
+                $"Splicer cannot inspect: {string.Join(", ", unknown)}. If one of them implements IPlugin, implement " +
+                "IPlugin directly on the entry class or ship the base class in the plug-in folder.");
+        }
+    }
+
+    private static bool IsFrameworkAssembly(string name)
+        => name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
+           || name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)
+           || name is "mscorlib" or "netstandard";
+
     /// <returns>The main assembly, or null if the folder is a contract package.</returns>
     private static AssemblyFacts? FindMainAssembly(string dir, string folderName, List<AssemblyFacts> assemblies, bool hasContracts)
     {
@@ -109,13 +167,18 @@ public sealed record PluginDescriptor
         {
             throw new PluginException(
                 $"'{named.Path}' has no public, non-nested IPlugin implementation that Splicer can find. The entry " +
-                "class must implement IPlugin directly or through base classes in the same assembly.");
+                "class must implement IPlugin directly or through base classes in the plug-in folder.");
+        }
+
+        if (candidates.Count == 0 && hasContracts)
+        {
+            WarnAboutUnknownBases(dir, assemblies);
+            return null;
         }
 
         return candidates.Count switch
         {
             1 => candidates[0],
-            0 when hasContracts => null,
             0 => throw new PluginException($"'{dir}' contains neither a public IPlugin implementation nor a contract assembly."),
             _ => throw new PluginException(
                 $"Several assemblies in '{dir}' contain an IPlugin implementation " +

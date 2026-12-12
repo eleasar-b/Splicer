@@ -68,37 +68,57 @@ internal static class AssemblyInspector
             .Select(r => new AssemblyIdentity(md.GetString(r.Name), r.Version))
             .ToList();
 
-        return new AssemblyFacts(new AssemblyIdentity(md.GetString(assembly.Name), assembly.Version), path, isContract, pluginId, HasPluginEntry(md), references);
+        var (hasEntry, pluginBases, externalBases) = ScanTypes(md);
+        return new AssemblyFacts(new AssemblyIdentity(md.GetString(assembly.Name), assembly.Version), path, isContract, pluginId, hasEntry, references)
+        {
+            PluginBaseTypes = pluginBases,
+            ExternalBases = externalBases,
+        };
     }
 
     /// <summary>
-    /// True if the assembly has a public, non-abstract, non-nested class that implements Splicer.IPlugin,
-    /// directly or through base classes in the same assembly (the same rule as <see cref="PluginActivator"/>).
-    /// Base classes from other assemblies cannot be followed without loading them.
+    /// Scans the non-nested classes (the same rule as <see cref="PluginActivator"/>). A class implements
+    /// Splicer.IPlugin if it lists it or a base class in the same assembly does; generic base classes
+    /// count too. Base classes from other assemblies cannot be followed without loading them, so they
+    /// are returned for the caller to match against the other assemblies of the folder.
     /// </summary>
-    private static bool HasPluginEntry(MetadataReader md)
+    /// <returns>
+    /// Whether a public, non-abstract class implements IPlugin; the full names of all classes that do
+    /// (base classes for other assemblies); and the external base classes of public, non-abstract classes.
+    /// </returns>
+    private static (bool HasEntry, IReadOnlySet<string> PluginBases, IReadOnlyList<(string Assembly, string Type)> ExternalBases) ScanTypes(MetadataReader md)
     {
+        var hasEntry = false;
+        var pluginBases = new HashSet<string>(StringComparer.Ordinal);
+        var externalBases = new List<(string, string)>();
         foreach (var handle in md.TypeDefinitions)
         {
             var type = md.GetTypeDefinition(handle);
-            var attributes = type.Attributes;
-            if ((attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public
-                || (attributes & (TypeAttributes.Abstract | TypeAttributes.Interface)) != 0)
+            if (type.IsNested || (type.Attributes & TypeAttributes.Interface) != 0)
             {
                 continue;
             }
 
-            if (ImplementsPlugin(md, handle))
+            var implements = ImplementsPlugin(md, handle, out var external);
+            var isEntryCandidate = (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.Public
+                && (type.Attributes & TypeAttributes.Abstract) == 0;
+            if (implements)
             {
-                return true;
+                pluginBases.Add(FullName(md.GetString(type.Namespace), md.GetString(type.Name)));
+                hasEntry |= isEntryCandidate;
+            }
+            else if (isEntryCandidate && external is { } e)
+            {
+                externalBases.Add(e);
             }
         }
 
-        return false;
+        return (hasEntry, pluginBases, externalBases);
     }
 
-    private static bool ImplementsPlugin(MetadataReader md, TypeDefinitionHandle handle)
+    private static bool ImplementsPlugin(MetadataReader md, TypeDefinitionHandle handle, out (string Assembly, string Type)? externalBase)
     {
+        externalBase = null;
         for (var depth = 0; depth < 64; depth++)
         {
             var type = md.GetTypeDefinition(handle);
@@ -114,16 +134,51 @@ internal static class AssemblyInspector
                 }
             }
 
-            if (type.BaseType.Kind != HandleKind.TypeDefinition)
+            var baseType = GenericDefinition(md, type.BaseType);
+            if (baseType.IsNil)
             {
-                return false; // System.Object, or a base class from another assembly
+                return false; // <Module>, or a base this method cannot read
             }
 
-            handle = (TypeDefinitionHandle)type.BaseType;
+            if (baseType.Kind == HandleKind.TypeReference)
+            {
+                var reference = md.GetTypeReference((TypeReferenceHandle)baseType);
+                if (reference.ResolutionScope.Kind == HandleKind.AssemblyReference)
+                {
+                    var assembly = md.GetString(md.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope).Name);
+                    externalBase = (assembly, FullName(md.GetString(reference.Namespace), md.GetString(reference.Name)));
+                }
+
+                return false;
+            }
+
+            if (baseType.Kind != HandleKind.TypeDefinition)
+            {
+                return false;
+            }
+
+            handle = (TypeDefinitionHandle)baseType;
         }
 
         return false;
     }
+
+    /// <returns>For a generic instantiation such as <c>PluginBase&lt;Options&gt;</c>, the generic type; otherwise the handle itself.</returns>
+    private static EntityHandle GenericDefinition(MetadataReader md, EntityHandle handle)
+    {
+        if (handle.Kind != HandleKind.TypeSpecification)
+        {
+            return handle;
+        }
+
+        var blob = md.GetBlobReader(md.GetTypeSpecification((TypeSpecificationHandle)handle).Signature);
+        return blob.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance
+               && blob.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle
+            ? blob.ReadTypeHandle()
+            : default;
+    }
+
+    private static string FullName(string ns, string name) => ns.Length == 0 ? name : ns + "." + name;
 
     private static (string Namespace, string Name) GetAttributeTypeName(MetadataReader md, CustomAttribute attribute)
     {

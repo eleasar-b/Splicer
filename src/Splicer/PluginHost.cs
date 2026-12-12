@@ -151,7 +151,8 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <summary>
     /// Reloads a plug-in and everything that depends on it from their folders, e.g. after its DLL
     /// was replaced. The new files are read and checked before anything is unloaded, so a broken or
-    /// incompatible file leaves the running version in place.
+    /// incompatible file leaves the running version in place. A start failure is different: the old
+    /// generation is already unloaded then.
     /// </summary>
     /// <param name="pluginId">The plug-in id.</param>
     /// <returns>The old generation's unload result and the newly loaded plug-ins.</returns>
@@ -209,6 +210,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <summary>Gets all implementations of a service type across all loaded plug-ins, in load order.</summary>
     /// <typeparam name="TService">The service type.</typeparam>
     /// <returns>The implementations.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<TService> GetServices<TService>()
         where TService : class
         => ResolveAll(typeof(TService)).Cast<TService>().ToList();
@@ -259,6 +261,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <inheritdoc />
     void IPluginHostEvents.OnUnloaded(PluginDescriptor plugin) => PluginUnloaded?.Invoke(this, new PluginEventArgs(plugin));
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private List<object> ResolveAll(Type serviceType)
     {
         lock (_gate)

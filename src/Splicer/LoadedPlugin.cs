@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Splicer;
@@ -9,13 +10,15 @@ namespace Splicer;
 /// <param name="Instance">The plug-in's entry point.</param>
 /// <param name="Services">The plug-in's own service provider.</param>
 /// <param name="OwnDescriptors">The registrations the plug-in made itself.</param>
+/// <param name="AllDescriptors">All registrations of the plug-in's container, forwarders included, in order.</param>
 internal sealed record LoadedPlugin(
     PluginDescriptor Descriptor,
     IReadOnlyList<LoadedPlugin> Dependencies,
     PluginLoadContext Context,
     IPlugin Instance,
     ServiceProvider Services,
-    IReadOnlyList<ServiceDescriptor> OwnDescriptors)
+    IReadOnlyList<ServiceDescriptor> OwnDescriptors,
+    IReadOnlyList<ServiceDescriptor> AllDescriptors)
 {
     /// <summary>Gets the service types the plug-in registered itself.</summary>
     public IReadOnlySet<Type> OwnServiceTypes { get; } = OwnDescriptors.Select(d => d.ServiceType).ToHashSet();
@@ -25,16 +28,26 @@ internal sealed record LoadedPlugin(
 
     /// <summary>
     /// Resolves only the implementations the plug-in registered itself, not the forwarded ones of its
-    /// dependencies. The plug-in's own registrations come after the forwarders, so they are the last
-    /// ones <see cref="ServiceProviderServiceExtensions.GetServices"/> returns.
+    /// dependencies. They are resolved in a scope that is dropped again, so repeated calls do not pile
+    /// up forwarded transients in the plug-in's root provider. The scope is not disposed: the caller
+    /// uses the instances afterwards, and transients it does not dispose are left to the garbage collector.
     /// </summary>
-    /// <param name="serviceType">The service type.</param>
+    /// <param name="serviceType">A closed service type.</param>
     /// <returns>The implementations.</returns>
-    // shortcut: assumes ConfigureServices appends its registrations; one that inserts them in front
-    // of the forwarders would be miscounted. Resolve by descriptor if that ever matters.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public IEnumerable<object> ResolveOwn(Type serviceType)
     {
-        var own = OwnDescriptors.Count(d => d.ServiceType == serviceType && !d.IsKeyedService);
-        return Services.GetServices(serviceType).OfType<object>().TakeLast(own);
+        var own = new HashSet<ServiceDescriptor>(OwnDescriptors, ReferenceEqualityComparer.Instance);
+        var matching = ServicePositions.Matching(AllDescriptors, serviceType);
+        if (!matching.Any(own.Contains))
+        {
+            return [];
+        }
+
+        var all = ServicePositions.Resolve(Services.CreateScope().ServiceProvider, serviceType, matching) ?? [];
+        return matching
+            .Select((descriptor, index) => own.Contains(descriptor) && index < all.Count ? all[index] : null)
+            .OfType<object>()
+            .ToList();
     }
 }

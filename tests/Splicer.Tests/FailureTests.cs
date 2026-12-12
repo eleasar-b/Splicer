@@ -12,7 +12,7 @@ public sealed class FailureTests : IDisposable
     /// <inheritdoc />
     public void Dispose() => FaultSwitches.Reset();
 
-    /// <summary>An entry class that implements IPlugin through a base class is found.</summary>
+    /// <summary>An entry class that implements IPlugin through a generic base class is found.</summary>
     [Fact]
     public void Entry_class_with_a_base_class_is_found()
     {

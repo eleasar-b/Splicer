@@ -27,13 +27,15 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
     {
         var context = new PluginLoadContext(descriptor, sharedAssemblies, dependencies.Select(d => d.Context).ToList());
         string? failure = null;
+        var started = false;
         try
         {
             failure = TryStart(descriptor, dependencies, context, register, unregister);
+            started = failure is null;
         }
         finally
         {
-            if (failure is not null)
+            if (!started)
             {
                 context.Unload();
             }
@@ -88,8 +90,8 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
         try
         {
             instance = PluginActivator.Create(descriptor, context);
-            provider = serviceBuilder.Build(descriptor, instance, dependencies, out var ownDescriptors);
-            loaded = new LoadedPlugin(descriptor, dependencies, context, instance, provider, ownDescriptors);
+            provider = serviceBuilder.Build(descriptor, instance, dependencies, out var ownDescriptors, out var allDescriptors);
+            loaded = new LoadedPlugin(descriptor, dependencies, context, instance, provider, ownDescriptors, allDescriptors);
             register(loaded);
             started = true;
             instance.OnStarted(provider);
@@ -117,8 +119,8 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
 
             DisposeServices(provider);
             return ex is PluginException
-                ? ex.Message
-                : $"Plug-in '{descriptor.Id}' could not be loaded: {ex}";
+                ? PluginError.Describe(ex, e => e.Message)
+                : $"Plug-in '{descriptor.Id}' could not be loaded: {PluginError.Describe(ex, e => e.ToString())}";
         }
     }
 
@@ -131,7 +133,11 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
     {
         try
         {
-            provider?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            if (provider is not null)
+            {
+                AsyncDisposal.Wait(provider);
+            }
+
             return null;
         }
         catch (Exception ex)

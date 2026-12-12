@@ -1,0 +1,60 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Splicer.AspNetCore.Tests;
+
+/// <summary>Tests which container a plug-in request's services come from.</summary>
+public sealed class FallbackServiceProviderTests
+{
+    /// <summary>A plug-in that only calls AddOptions does not hide the application's ASP.NET Core options.</summary>
+    [Fact]
+    public void Unconfigured_options_come_from_the_host()
+    {
+        using var host = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 7).BuildServiceProvider();
+        using var plugin = new ServiceCollection().AddOptions().BuildServiceProvider();
+
+        var options = new FallbackServiceProvider(plugin, host).GetRequiredService<IOptions<JsonOptions>>();
+
+        Assert.Equal(7, options.Value.SerializerOptions.MaxDepth);
+    }
+
+    /// <summary>Options the plug-in configures itself are the plug-in's.</summary>
+    [Fact]
+    public void Options_the_plugin_configures_come_from_the_plugin()
+    {
+        using var host = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 7).BuildServiceProvider();
+        using var plugin = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 3).BuildServiceProvider();
+
+        var options = new FallbackServiceProvider(plugin, host).GetRequiredService<IOptions<JsonOptions>>();
+
+        Assert.Equal(3, options.Value.SerializerOptions.MaxDepth);
+    }
+
+    /// <summary>An ASP.NET Core service the plug-in registers itself wins over the host's.</summary>
+    [Fact]
+    public void Plugin_registrations_of_framework_types_win()
+    {
+        var own = new PassThroughAuthorizationHandler();
+        using var host = new ServiceCollection().AddSingleton<IAuthorizationHandler>(new PassThroughAuthorizationHandler()).BuildServiceProvider();
+        using var plugin = new ServiceCollection().AddSingleton<IAuthorizationHandler>(own).BuildServiceProvider();
+
+        var services = new FallbackServiceProvider(plugin, host);
+
+        Assert.Same(own, services.GetRequiredService<IAuthorizationHandler>());
+        Assert.Same(own, Assert.Single(services.GetServices<IAuthorizationHandler>()));
+    }
+
+    /// <summary>What the plug-in does not register comes from the host.</summary>
+    [Fact]
+    public void Missing_services_come_from_the_host()
+    {
+        var hosts = new PassThroughAuthorizationHandler();
+        using var host = new ServiceCollection().AddSingleton<IAuthorizationHandler>(hosts).BuildServiceProvider();
+        using var plugin = new ServiceCollection().BuildServiceProvider();
+
+        Assert.Same(hosts, new FallbackServiceProvider(plugin, host).GetRequiredService<IAuthorizationHandler>());
+    }
+}

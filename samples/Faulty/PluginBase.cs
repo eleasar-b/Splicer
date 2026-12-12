@@ -3,16 +3,19 @@ using Splicer;
 
 namespace Faulty;
 
-/// <summary>A base class for entry points: Splicer must find entry classes that only inherit <see cref="IPlugin"/>.</summary>
-public abstract class PluginBase : IPlugin
+/// <summary>
+/// A generic base class for entry points that registers and starts one service: Splicer must find
+/// entry classes that only inherit <see cref="IPlugin"/>, also through a generic base class.
+/// </summary>
+/// <typeparam name="TService">The service to register as a singleton and create on start.</typeparam>
+public abstract class PluginBase<TService> : IPlugin
+    where TService : class
 {
     /// <inheritdoc />
-    public abstract void ConfigureServices(IServiceCollection services);
+    public virtual void ConfigureServices(IServiceCollection services) => services.AddSingleton<TService>();
 
     /// <inheritdoc />
-    public virtual void OnStarted(IServiceProvider services)
-    {
-    }
+    public virtual void OnStarted(IServiceProvider services) => services.GetRequiredService<TService>();
 
     /// <inheritdoc />
     public virtual void OnStopping()

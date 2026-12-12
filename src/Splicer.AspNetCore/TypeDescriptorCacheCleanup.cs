@@ -52,7 +52,7 @@ internal static class TypeDescriptorCacheCleanup
     /// <returns>True if the cleanup has something to work on, or the framework does not need it.</returns>
     public static bool CanFindCaches()
     {
-        if (typeof(TypeDescriptor).GetFields(StaticFields).Any(f => f.FieldType.Name.StartsWith("CollectibleKey", StringComparison.Ordinal)))
+        if (DropsCollectibleTypesItself())
         {
             return true;
         }
@@ -62,6 +62,20 @@ internal static class TypeDescriptorCacheCleanup
             .SelectMany(Snapshot).OfType<object>();
         return tables.Any(f => TypeKeyedCaches.IsKeyedByType(f.FieldType))
                && nodes.Any(n => n.GetType().GetField("Provider", InstanceFields) is not null && n.GetType().GetField("Next", InstanceFields) is not null);
+    }
+
+    /// <summary>
+    /// True if all type-keyed caches of <see cref="TypeDescriptor"/> and of its reflection-based
+    /// provider are collectible-key tables (.NET 11 and later).
+    /// </summary>
+    private static bool DropsCollectibleTypesItself()
+    {
+        var provider = typeof(TypeDescriptor).Assembly.GetType("System.ComponentModel.ReflectTypeDescriptionProvider");
+        var ownTables = typeof(TypeDescriptor).GetFields(StaticFields).Where(f => TypeKeyedCaches.IsKeyedByType(f.FieldType)).ToList();
+        var providerTables = provider?.GetFields(InstanceFields).Where(f => TypeKeyedCaches.IsKeyedByType(f.FieldType)).ToList() ?? [];
+        return ownTables.Count > 0
+               && providerTables.Count > 0
+               && ownTables.Concat(providerTables).All(f => f.FieldType.Name.StartsWith("CollectibleKey", StringComparison.Ordinal));
     }
 
     /// <summary>

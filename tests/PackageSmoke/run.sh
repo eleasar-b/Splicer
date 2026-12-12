@@ -33,6 +33,7 @@ for plugin in Smoke.Greeter Smoke.Shouter; do
   reject "$plugin/Smoke.HostContracts.dll"
 done
 reject Smoke.Shouter/Smoke.Greeter.Contracts.dll
+reject Smoke.Shouter/Smoke.HostBase.dll
 [[ $failed == 0 ]] || { echo "Plug-in folders are wrong:"; ls -R obj/plugins; exit 1; }
 
 dotnet "Smoke.Host/bin/Release/$tfm/Smoke.Host.dll" obj/plugins

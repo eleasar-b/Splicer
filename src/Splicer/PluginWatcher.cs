@@ -10,21 +10,25 @@ namespace Splicer;
 /// </summary>
 /// <remarks>
 /// <see cref="PluginHost.Reload"/> checks the new files before it unloads anything, so a broken or
-/// incompatible file leaves the running version in place. Events are raised on a thread-pool thread.
+/// incompatible file leaves the running version in place. If the new version fails while it starts,
+/// the old one is already unloaded; <see cref="ReloadFailed"/> reports it. Events are raised on a thread-pool thread.
 /// </remarks>
 public sealed class PluginWatcher : IDisposable
 {
     private const int MaxAttempts = 3;
-    private static readonly string[] s_relevantSuffixes = [".dll", ".pdb", ".deps.json", ".runtimeconfig.json"];
+    private static readonly TimeSpan s_maxRestartDelay = TimeSpan.FromMinutes(1);
 
     private readonly PluginHost _host;
     private readonly string _root;
     private readonly FileSystemWatcher _watcher;
     private readonly Timer _timer;
+    private readonly Timer _restartTimer;
+    private readonly FolderFingerprints _fingerprints = new();
     private readonly Lock _pendingGate = new();
     private readonly Lock _processGate = new();
-    private readonly Dictionary<string, DateTime> _pending = new(PluginPaths.Comparer); // folder -> due time
+    private readonly PendingFolders _pending;
     private readonly Dictionary<string, int> _attempts = new(PluginPaths.Comparer);
+    private TimeSpan _restartDelay;
     private bool _disposed;
 
     /// <summary>Starts watching <paramref name="rootDirectory"/>.</summary>
@@ -38,6 +42,13 @@ public sealed class PluginWatcher : IDisposable
         _root = PluginPaths.Normalize(rootDirectory);
         Delay = delay ?? TimeSpan.FromMilliseconds(500);
         _timer = new Timer(_ => Process());
+        _pending = new PendingFolders(Delay, wait => _timer.Change(wait, Timeout.InfiniteTimeSpan));
+        _restartTimer = new Timer(_ => Recover(restart: true));
+        foreach (var folder in Directory.EnumerateDirectories(_root))
+        {
+            _fingerprints.Remember(folder);
+        }
+
         _watcher = new FileSystemWatcher(_root)
         {
             IncludeSubdirectories = true,
@@ -77,6 +88,7 @@ public sealed class PluginWatcher : IDisposable
 
         _watcher.Dispose();
         _timer.Dispose();
+        _restartTimer.Dispose();
         lock (_processGate)
         {
             // Waits for a running reload.
@@ -88,7 +100,7 @@ public sealed class PluginWatcher : IDisposable
         var relative = Path.GetRelativePath(_root, path);
         var parts = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (relative.StartsWith("..", StringComparison.Ordinal)
-            || (parts.Length > 1 && !s_relevantSuffixes.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase))))
+            || (parts.Length > 1 && !FolderFingerprints.IsRelevant(path)))
         {
             return;
         }
@@ -103,38 +115,63 @@ public sealed class PluginWatcher : IDisposable
 
     /// <summary>
     /// Events were lost (buffer overflow) or the watcher failed: restart it if needed and check every
-    /// folder under the root, and every plug-in loaded from it.
+    /// folder under the root, and every plug-in loaded from it. Only folders whose files changed are reloaded.
     /// </summary>
     private void OnError(Exception error)
     {
         Trace.TraceWarning($"Splicer: the plug-in folder watcher reported an error; rescanning '{_root}': {error.Message}");
+        Recover(restart: error is not InternalBufferOverflowException);
+    }
+
+    /// <summary>
+    /// Restarts the watcher and rescans. If that fails (the root may be gone for a moment), it is
+    /// reported through <see cref="ReloadFailed"/> and tried again with a growing delay, because a
+    /// stopped watcher raises no more events.
+    /// </summary>
+    private void Recover(bool restart)
+    {
         try
         {
-            if (error is not InternalBufferOverflowException)
+            lock (_pendingGate)
             {
-                lock (_pendingGate)
+                if (_disposed)
                 {
-                    if (_disposed)
-                    {
-                        return;
-                    }
+                    return;
+                }
 
+                if (restart)
+                {
                     _watcher.EnableRaisingEvents = false;
                     _watcher.EnableRaisingEvents = true;
                 }
+
+                _restartDelay = TimeSpan.Zero;
             }
 
-            Schedule(Directory.EnumerateDirectories(_root)
-                .Concat(_host.Plugins.Select(p => p.Directory).Where(d => PluginPaths.IsInside(d, _root))));
+            Schedule(
+                Directory.EnumerateDirectories(_root)
+                    .Concat(_host.Plugins.Select(p => p.Directory).Where(d => PluginPaths.IsInside(d, _root))),
+                onlyIfChanged: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or ObjectDisposedException)
         {
-            // The root may be gone; it is checked again with the next event.
-            Trace.TraceError($"Splicer: the plug-in folder watcher could not rescan '{_root}': {ex}");
+            Trace.TraceError($"Splicer: the plug-in folder watcher could not restart or rescan '{_root}': {ex}");
+            lock (_pendingGate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _restartDelay = _restartDelay == TimeSpan.Zero ? TimeSpan.FromSeconds(1) : (_restartDelay * 2 < s_maxRestartDelay ? _restartDelay * 2 : s_maxRestartDelay);
+                _restartTimer.Change(_restartDelay, Timeout.InfiniteTimeSpan);
+            }
+
+            Raise(ReloadFailed, new PluginReloadFailedEventArgs(_root, ex));
         }
     }
 
-    private void Schedule(IEnumerable<string> folders)
+    private void Schedule(IEnumerable<string> folders, bool onlyIfChanged = false)
     {
         lock (_pendingGate)
         {
@@ -143,23 +180,7 @@ public sealed class PluginWatcher : IDisposable
                 return;
             }
 
-            var due = DateTime.UtcNow + Delay;
-            foreach (var folder in folders)
-            {
-                _pending[folder] = due;
-            }
-
-            ArmTimer();
-        }
-    }
-
-    /// <summary>Sets the timer to the earliest due folder. The caller holds <see cref="_pendingGate"/>.</summary>
-    private void ArmTimer()
-    {
-        if (_pending.Count > 0)
-        {
-            var wait = _pending.Values.Min() - DateTime.UtcNow;
-            _timer.Change(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+            _pending.Add(folders, onlyIfChanged);
         }
     }
 
@@ -168,6 +189,7 @@ public sealed class PluginWatcher : IDisposable
         lock (_processGate)
         {
             string[] folders;
+            HashSet<string> onlyIfChanged;
             lock (_pendingGate)
             {
                 if (_disposed)
@@ -175,19 +197,17 @@ public sealed class PluginWatcher : IDisposable
                     return;
                 }
 
-                var now = DateTime.UtcNow;
-                folders = [.. _pending.Where(p => p.Value <= now).Select(p => p.Key)];
-                foreach (var folder in folders)
-                {
-                    _pending.Remove(folder);
-                }
-
-                ArmTimer();
+                (folders, onlyIfChanged) = _pending.TakeDue();
             }
 
             var handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var folder in folders)
             {
+                if (onlyIfChanged.Contains(folder) && !HasChanged(folder))
+                {
+                    continue;
+                }
+
                 Apply(folder, handled);
             }
         }
@@ -225,6 +245,7 @@ public sealed class PluginWatcher : IDisposable
             }
 
             _attempts.Remove(folder);
+            _fingerprints.Remember(folder);
             handled.UnionWith(args.Loaded.Select(p => p.Id));
             handled.UnionWith(args.Unloaded?.UnloadedPlugins ?? []);
             Raise(Reloaded, args);
@@ -244,6 +265,18 @@ public sealed class PluginWatcher : IDisposable
 
             _attempts.Remove(folder);
             Raise(ReloadFailed, new PluginReloadFailedEventArgs(folder, ex));
+        }
+    }
+
+    private bool HasChanged(string folder)
+    {
+        try
+        {
+            return _fingerprints.HasChanged(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true; // let Apply retry and report it
         }
     }
 

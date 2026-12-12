@@ -120,9 +120,10 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
   then says so and points to `dotnet-dump gcroot`.
 - **Hot reload:** `host.Reload("Greeter")` reloads a plug-in and its dependents from their folders.
   The new files are read and checked first, so a broken or incompatible DLL leaves the running
-  version in place. `new PluginWatcher(host, "plugins")` does this automatically: a replaced DLL
-  reloads its plug-in, a new folder is loaded, a removed folder is unloaded. Events: `Reloaded`,
-  `ReloadFailed`.
+  version in place. If the new version fails while it starts (`OnStarted` throws), the old one is
+  already unloaded; the `PluginException` carries its `UnloadResult` in `Unloaded`.
+  `new PluginWatcher(host, "plugins")` does this automatically: a replaced DLL reloads its plug-in,
+  a new folder is loaded, a removed folder is unloaded. Events: `Reloaded`, `ReloadFailed`.
 
 ## ASP.NET Core
 
@@ -167,7 +168,8 @@ dotnet test -p:SplicerTfm=net11.0                # .NET 11 SDK
 eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"   # packages, needs the .NET 11 SDK
 ```
 
-See [CLAUDE.md](CLAUDE.md) for the coding rules.
+See [CLAUDE.md](CLAUDE.md) for the coding rules and [CHANGELOG.md](CHANGELOG.md) for the changes
+between versions, including breaking ones.
 
 ## License
 
