@@ -60,7 +60,7 @@ internal sealed class PluginStaticFiles
             // Shared for writing and deleting, so that deploying a new version is never blocked by a download.
             stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return Results.NotFound();
         }

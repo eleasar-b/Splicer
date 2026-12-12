@@ -16,6 +16,7 @@ internal static partial class PluginKeyFormat
     /// <returns>True if the key is valid.</returns>
     public static bool IsValid(string? key) => key is { Length: > 0 and <= MaxLength } && Pattern().IsMatch(key);
 
-    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$", RegexOptions.CultureInvariant)]
+    // \z, not $: $ also matches before a trailing line break
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex Pattern();
 }

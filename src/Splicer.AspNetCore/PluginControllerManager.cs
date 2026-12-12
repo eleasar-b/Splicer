@@ -211,18 +211,25 @@ internal sealed partial class PluginControllerManager : IDisposable
     {
         lock (_partsGate)
         {
-            PluginRequests? plugin;
             lock (_gate)
             {
-                if (!_plugins.Remove(assembly, out plugin))
+                if (!_plugins.ContainsKey(assembly))
                 {
                     return null;
                 }
             }
 
+            // The part goes first: if MVC rebuilds in between (dotnet watch), the controllers must not
+            // be mapped again without the entry that counts their requests for the drain
             foreach (var part in _parts.ApplicationParts.OfType<AssemblyPart>().Where(p => p.Assembly == assembly).ToList())
             {
                 _parts.ApplicationParts.Remove(part);
+            }
+
+            PluginRequests? plugin;
+            lock (_gate)
+            {
+                _plugins.Remove(assembly, out plugin);
             }
 
             _cleanup.Step("NotifyChanged", _changes.NotifyChanged);

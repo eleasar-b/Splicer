@@ -1,6 +1,8 @@
 <Project Sdk="EByte.Splicer.Sdk">
   <PropertyGroup>
     <SplicerDeployDirectory>$(SmokePluginDirectory)</SplicerDeployDirectory>
+    <!-- Runs package.json's build script, which writes wwwroot/gen.js -->
+    <SplicerNpmBuild>true</SplicerNpmBuild>
   </PropertyGroup>
   <ItemGroup>
     <!-- The plug-in's own contract: copied into its folder and exported from there -->

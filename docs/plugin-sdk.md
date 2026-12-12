@@ -32,7 +32,7 @@ To set the version once for a whole solution, leave it out of the project files 
 | Contracts | `<SplicerProjectKind>Contract</SplicerProjectKind>` adds `[assembly: SplicerContract]` and builds a plain library. |
 | Deployment | `<SplicerDeployDirectory>` copies the build output to `<dir>/<AssemblyName>/` after every build. A project with several target frameworks deploys each one to `<dir>/<framework>/<AssemblyName>/`. Files are copied over what is there; files that are no longer part of the build are not deleted from the target folder, and a `publish/` folder below the output is skipped. |
 | Web files | Copies the project's `wwwroot` folder into the build output and so into the plug-in folder, including files that an earlier build step (such as `SplicerNpmBuild`) created. The ASP.NET Core host serves them with `MapPluginStaticFiles`. |
-| Frontend build | Optional, off by default: `<SplicerNpmBuild>true</SplicerNpmBuild>` runs `npm run build` before each build (and `npm install` first if `node_modules` is missing). Let the npm build write its output to `wwwroot`. |
+| Frontend build | Optional, off by default: `<SplicerNpmBuild>true</SplicerNpmBuild>` runs `npm run build` before each build (and `npm install` first if `node_modules` is missing); a multi-targeted project runs it once, before its per-framework builds. Let the npm build write its output to `wwwroot`. Files in `node_modules` are never compiled or listed as project items. |
 | Central package management | With `ManagePackageVersionsCentrally`, the Abstractions reference uses `VersionOverride`, so no `PackageVersion` entry is needed. |
 
 ## Shared references
@@ -109,7 +109,14 @@ directly, and checks the project kind):
   <ItemGroup>
     <PackageReference Include="EByte.Splicer.Abstractions" Version="0.2.0" ExcludeAssets="runtime" PrivateAssets="all" />
     <ProjectReference Include="../MyApp.Contracts/MyApp.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
-    <Content Include="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- A target, not Content items: MSBuild copies Content items into every project that references
+       this one, so the web files would end up in the host's output (and wwwroot) too -->
+  <Target Name="CopyWwwroot" AfterTargets="CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <WebFile Include="wwwroot/**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WebFile)" DestinationFiles="@(WebFile->'$(OutDir)wwwroot/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
 ```

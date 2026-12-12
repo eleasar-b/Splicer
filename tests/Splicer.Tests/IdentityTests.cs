@@ -37,6 +37,59 @@ public sealed class IdentityTests
         Assert.Equal("2.0.0-beta", descriptor.Version);
     }
 
+    /// <summary>The build metadata that the SDK appends to the informational version is dropped.</summary>
+    [Fact]
+    public void Version_drops_build_metadata()
+    {
+        using var sandbox = new PluginSandbox();
+        var folder = PluginEmitter.Emit(sandbox.Root, "Postgres", PluginEmitter.Identity(SomeId, "EByte.Postgres"), "2.1.0-beta+0123abcd");
+
+        Assert.Equal("2.1.0-beta", PluginDescriptor.Read(folder).Version);
+    }
+
+    /// <summary>A plug-in built for Splicer 0.1 (id only, no key) gets a hint to the new attribute.</summary>
+    [Fact]
+    public void Attribute_from_version_0_1_gets_a_hint()
+    {
+        using var sandbox = new PluginSandbox();
+        var folder = PluginEmitter.Emit(sandbox.Root, "Old", PluginEmitter.Identity("Old", null));
+
+        var ex = Assert.Throws<PluginException>(() => PluginDescriptor.Read(folder));
+        Assert.Contains("Splicer 0.1", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Two files with the same assembly name, such as a backup copy, are reported as such.</summary>
+    [Fact]
+    public void Two_files_with_the_same_assembly_are_rejected()
+    {
+        using var sandbox = new PluginSandbox();
+        var folder = PluginEmitter.Emit(sandbox.Root, "Plugin", PluginEmitter.Identity(SomeId, "Plugin"));
+        File.Copy(Path.Combine(folder, "Plugin.dll"), Path.Combine(folder, "Plugin.old.dll"));
+
+        var ex = Assert.Throws<PluginException>(() => PluginDescriptor.Read(folder));
+        Assert.Contains("Plugin.old.dll", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A loaded folder is skipped by <see cref="PluginHost.LoadAll"/> even after a new release in it
+    /// changed its key; new folders are loaded.
+    /// </summary>
+    [Fact]
+    public void LoadAll_skips_loaded_folders_whose_key_changed()
+    {
+        using var sandbox = new PluginSandbox();
+        PluginEmitter.Emit(sandbox.Root, "A", PluginEmitter.Identity(SomeId, "First"));
+        using var host = TestHost.Create();
+        host.LoadAll(sandbox.Root);
+        PluginEmitter.Emit(sandbox.Root, "A", PluginEmitter.Identity(SomeId, "Renamed"));
+        PluginEmitter.Emit(sandbox.Root, "B", PluginEmitter.Identity(OtherId, "Second"));
+
+        var loaded = host.LoadAll(sandbox.Root);
+
+        Assert.Equal(["Second"], loaded.Select(p => p.Key));
+        Assert.Equal(["First", "Second"], host.Plugins.Select(p => p.Key));
+    }
+
     /// <summary>Every plug-in needs the attribute.</summary>
     [Fact]
     public void Plugin_without_attribute_is_rejected()
@@ -64,6 +117,7 @@ public sealed class IdentityTests
     [InlineData("a_b", false)]
     [InlineData("a/b", false)]
     [InlineData("Ä", false)]
+    [InlineData("a\n", false)]
     public void Keys_are_validated(string key, bool valid)
     {
         using var sandbox = new PluginSandbox();
@@ -108,6 +162,10 @@ public sealed class IdentityTests
     [InlineData("../secret.js")]
     [InlineData("/index.js")]
     [InlineData("a/../../b.js")]
+    [InlineData("%2e%2e/b.js")]
+    [InlineData("a.js?x")]
+    [InlineData("a#b.js")]
+    [InlineData("c:a.js")]
     public void Web_paths_must_stay_inside_wwwroot(string path)
     {
         using var sandbox = new PluginSandbox();

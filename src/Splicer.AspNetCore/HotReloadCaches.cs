@@ -40,12 +40,16 @@ internal static class HotReloadCaches
 
     /// <summary>
     /// Calls <c>ClearCache(Type[]?)</c> on the update handlers of all non-collectible assemblies,
-    /// third-party ones included. A handler that fails does not stop the others.
+    /// third-party ones included, except the runtime's own: its reflection caches belong to the types
+    /// themselves, so a plug-in's go away with the plug-in, and clearing them means calling
+    /// <c>GetTypes()</c> on every assembly in the process (over 100 ms) and making every later request
+    /// fill them again. A handler that fails does not stop the others.
     /// </summary>
     /// <param name="onError">Receives the handler type and the exception of each failed handler.</param>
     public static void Clear(Action<string, Exception> onError)
     {
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsCollectible && !a.IsDynamic))
+        var runtime = typeof(object).Assembly;
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsCollectible && !a.IsDynamic && a != runtime))
         {
             foreach (var attribute in assembly.GetCustomAttributes<MetadataUpdateHandlerAttribute>())
             {

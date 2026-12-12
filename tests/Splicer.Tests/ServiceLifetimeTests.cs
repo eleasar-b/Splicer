@@ -30,6 +30,48 @@ public sealed class ServiceLifetimeTests
     }
 
     /// <summary>
+    /// An open generic whose constraints do not fit is skipped like Microsoft DI skips it, so the
+    /// closed registration next to it is still forwarded.
+    /// </summary>
+    [Fact]
+    public void Closed_registration_is_forwarded_next_to_an_unfitting_open_generic()
+    {
+        using var sandbox = new PluginSandbox("Greeter");
+        var closed = new ValueSource<int> { Name = "closed" };
+        using var provider = TestHost.CreateProvider(
+            s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello"))
+                .AddSingleton<IValueSource<int>>(_ => closed)
+                .AddSingleton(typeof(IValueSource<>), typeof(ClassValueSource<>)),
+            o => o.ExposeHostService<IValueSource<int>>().ExposeHostService(typeof(IValueSource<>)));
+        var host = provider.GetRequiredService<PluginHost>();
+        host.Load(sandbox["Greeter"]);
+
+        Assert.Same(closed, host.GetPluginServices("Greeter").GetRequiredService<IValueSource<int>>());
+    }
+
+    /// <summary>A host singleton with a transient of the same service type next to it is created once, not on every load.</summary>
+    [Fact]
+    public void Host_singleton_next_to_a_transient_is_created_once()
+    {
+        using var sandbox = new PluginSandbox("Greeter");
+        using var provider = TestHost.CreateProvider(
+            s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello"))
+                .AddSingleton<IValueSource<long>, CountingValueSource>()
+                .AddTransient<IValueSource<long>, CountingValueSource>(),
+            o => o.ExposeHostService<IValueSource<long>>());
+        var host = provider.GetRequiredService<PluginHost>();
+        var created = CountingValueSource.Created;
+
+        for (var i = 0; i < 3; i++)
+        {
+            host.Load(sandbox["Greeter"]);
+            host.Unload("Greeter");
+        }
+
+        Assert.Equal(created, CountingValueSource.Created);
+    }
+
+    /// <summary>
     /// A forwarded transient that only implements IAsyncDisposable, with such a dependency, is disposed
     /// once, together with its dependency, when the plug-in's scope is disposed asynchronously.
     /// </summary>

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 
 namespace Splicer.Tests;
@@ -70,6 +71,39 @@ public sealed class ExtensionTests
         Assert.Equal(["Removed Reverse"], changes.Where(c => c.StartsWith("Removed", StringComparison.Ordinal)));
         Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
     }
+
+    /// <summary>A plug-in that registers an open generic provides the closed extension points, with notifications.</summary>
+    [Fact]
+    public void Open_generic_registrations_are_extensions()
+    {
+        using var sandbox = new PluginSandbox();
+        PluginEmitter.Emit(sandbox.Root, "Generic", PluginEmitter.Identity("3d2a8f41-5b6c-4d7e-8f90-a1b2c3d4e5f6", "Generic"));
+        using var host = TestHost.Create();
+        var sources = host.GetExtensions<IValueSource<string>>();
+        var changes = new List<string>();
+        void OnChanged(object? sender, ExtensionsChangedEventArgs e) => changes.Add($"{e.Change} {e.PluginKey}");
+        sources.Changed += OnChanged;
+        EmittedPluginServices.Registrations = s => s.AddSingleton(typeof(IValueSource<>), typeof(ValueSource<>));
+        try
+        {
+            host.LoadAll(sandbox.Root);
+        }
+        finally
+        {
+            EmittedPluginServices.Registrations = null;
+        }
+
+        Assert.Equal(["open generic"], Names(sources));
+        var result = host.Unload("Generic");
+        sources.Changed -= OnChanged;
+
+        Assert.Equal(["Added Generic", "Removed Generic"], changes);
+        Assert.Empty(Names(sources));
+        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static List<string> Names(IExtensions<IValueSource<string>> sources) => sources.GetAll().Select(s => s.Name).ToList();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string Run(PluginHost host, string input) => host.GetService<IPipeline>()!.Run(input);

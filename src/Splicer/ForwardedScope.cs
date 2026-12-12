@@ -13,6 +13,13 @@ namespace Splicer;
 /// Like every disposable transient, this object is kept by the container that resolved it until that
 /// container is disposed. Resolve forwarded transients from a scope, not from a plug-in's root
 /// provider, if they are resolved repeatedly.
+/// <para>
+/// A transient registered by implementation type is created with <see cref="ActivatorUtilities"/>,
+/// which picks its constructor a little differently from the container: it honors
+/// <see cref="ActivatorUtilitiesConstructorAttribute"/>, which the container ignores. A class whose
+/// constructors only work with the container's choice can fail when forwarded; register it with a
+/// factory instead.
+/// </para>
 /// </remarks>
 internal sealed class ForwardedScope : IDisposable, IAsyncDisposable
 {

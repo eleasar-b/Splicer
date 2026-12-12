@@ -20,11 +20,20 @@ internal sealed record LoadedPlugin(
     IReadOnlyList<ServiceDescriptor> OwnDescriptors,
     IReadOnlyList<ServiceDescriptor> AllDescriptors)
 {
-    /// <summary>Gets the service types the plug-in registered itself.</summary>
-    public IReadOnlySet<Type> OwnServiceTypes { get; } = OwnDescriptors.Select(d => d.ServiceType).ToHashSet();
+    private readonly HashSet<Type> _ownServiceTypes = OwnDescriptors.Select(d => d.ServiceType).ToHashSet();
 
     /// <summary>Gets the plug-in's key.</summary>
     public string Key => Descriptor.Key;
+
+    /// <summary>
+    /// Checks whether the plug-in registered a service type itself, directly or as an open generic
+    /// such as <c>IHandler&lt;&gt;</c> for <c>IHandler&lt;Foo&gt;</c>.
+    /// </summary>
+    /// <param name="serviceType">A closed service type.</param>
+    /// <returns>True if the plug-in may provide implementations of it.</returns>
+    public bool Registers(Type serviceType)
+        => _ownServiceTypes.Contains(serviceType)
+           || (serviceType.IsConstructedGenericType && _ownServiceTypes.Contains(serviceType.GetGenericTypeDefinition()));
 
     /// <summary>
     /// Resolves only the implementations the plug-in registered itself, not the forwarded ones of its

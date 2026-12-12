@@ -18,7 +18,7 @@ public sealed class RoutePrefixTests
         await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 
-    /// <summary>An absolute route cannot escape the plug-in's prefix.</summary>
+    /// <summary>An absolute route (<c>/x</c>, <c>~/x</c>, <c>/~/x</c>) cannot escape the plug-in's prefix.</summary>
     [Fact]
     public async Task Absolute_routes_stay_below_the_prefix()
     {
@@ -26,8 +26,12 @@ public sealed class RoutePrefixTests
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["TodoApi"]);
 
-        Assert.Equal((200, "ok"), await web.GetAsync("/api/todoapi/health"));
-        Assert.Equal(404, (await web.GetAsync("/health")).Status);
+        foreach (var route in new[] { "health", "health-app", "health-root" })
+        {
+            Assert.Equal((200, "ok"), await web.GetAsync($"/api/todoapi/{route}"));
+            Assert.Equal(404, (await web.GetAsync($"/{route}")).Status);
+        }
+
         await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 

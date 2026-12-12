@@ -99,25 +99,27 @@ public sealed class PluginWatcher : IDisposable
     {
         var relative = Path.GetRelativePath(_root, path);
         var parts = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (relative.StartsWith("..", StringComparison.Ordinal)
-            || (parts.Length > 1 && !FolderFingerprints.IsRelevant(path)))
+        if (relative.StartsWith("..", StringComparison.Ordinal) || (parts.Length == 1 && File.Exists(path)))
         {
-            return;
+            return; // outside the root, or a file in the root itself
         }
 
-        if (parts.Length == 1 && File.Exists(path))
+        // A subfolder moved in or out is one event without an extension: compare the folder's files to decide
+        var maybeFolder = parts.Length > 1 && !FolderFingerprints.IsRelevant(path);
+        if (maybeFolder && Path.HasExtension(path) && !Directory.Exists(path))
         {
-            return; // a file in the root itself
+            return; // a data file
         }
 
-        Schedule([Path.Combine(_root, parts[0])]);
+        Schedule([Path.Combine(_root, parts[0])], onlyIfChanged: maybeFolder);
     }
 
     /// <summary>
     /// Events were lost (buffer overflow) or the watcher failed: restart it if needed and check every
     /// folder under the root, and every plug-in loaded from it. Only folders whose files changed are reloaded.
     /// </summary>
-    private void OnError(Exception error)
+    /// <param name="error">The watcher's error.</param>
+    internal void OnError(Exception error)
     {
         Trace.TraceWarning($"Splicer: the plug-in folder watcher reported an error; rescanning '{_root}': {error.Message}");
         Recover(restart: error is not InternalBufferOverflowException);
@@ -132,6 +134,8 @@ public sealed class PluginWatcher : IDisposable
     {
         try
         {
+            // Throws while the root is missing; restarting then would raise Error again, recursively
+            var folders = Directory.EnumerateDirectories(_root).ToList();
             lock (_pendingGate)
             {
                 if (_disposed)
@@ -149,7 +153,7 @@ public sealed class PluginWatcher : IDisposable
             }
 
             Schedule(
-                Directory.EnumerateDirectories(_root)
+                folders
                     .Concat(_host.Plugins.Select(p => p.Directory).Where(d => PluginPaths.IsInside(d, _root))),
                 onlyIfChanged: true);
         }
@@ -200,7 +204,7 @@ public sealed class PluginWatcher : IDisposable
                 (folders, onlyIfChanged) = _pending.TakeDue();
             }
 
-            var handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var handled = new HashSet<string>(PluginKeyFormat.Comparer);
             foreach (var folder in folders)
             {
                 if (onlyIfChanged.Contains(folder) && !HasChanged(folder))

@@ -124,8 +124,8 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            descriptors.RemoveAll(d => _plugins.Contains(d.Key)
-                                       && PluginPaths.Comparer.Equals(_plugins[d.Key].Descriptor.Directory, d.Directory));
+            // By folder, not by key: a new release in a loaded folder may have changed its key
+            descriptors.RemoveAll(d => _plugins.InLoadOrder.Any(p => PluginPaths.Comparer.Equals(p.Descriptor.Directory, d.Directory)));
             return LoadPlanned(_resolver.Plan(_plugins.Descriptors(), descriptors), unloaded: null);
         }
     }
@@ -169,7 +169,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             var order = _plugins.UnloadOrder(_plugins.Require(pluginKey).Key);
             var fresh = order.Select(key => PluginDescriptor.Read(_plugins[key].Descriptor.Directory)).ToList();
             _plugins.CheckSameIds(order, fresh);
-            var remaining = _plugins.Descriptors().Where(d => !order.Contains(d.Key, StringComparer.OrdinalIgnoreCase));
+            var remaining = _plugins.Descriptors().Where(d => !order.Contains(d.Key, PluginKeyFormat.Comparer));
             var plan = _resolver.Plan(remaining, fresh);
 
             var unloaded = UnloadAll(order);
@@ -182,14 +182,14 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// from shared assemblies. As long as the host holds the instance, the plug-in cannot be collected.
     /// </summary>
     /// <typeparam name="TService">The service type.</typeparam>
-    /// <returns>The service of the most recently loaded plug-in that registered it, or null.</returns>
+    /// <returns>The service of the most recently loaded plug-in that registered it, or null. Transients are yours to dispose.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public TService? GetService<TService>()
         where TService : class
     {
         lock (_gate)
         {
-            return _plugins.Owners(typeof(TService)).LastOrDefault()?.Services.GetService<TService>();
+            return _plugins.Owners(typeof(TService)).LastOrDefault()?.Services.CreateScope().ServiceProvider.GetService<TService>();
         }
     }
 
@@ -211,7 +211,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
 
     /// <summary>Gets all implementations of a service type across all loaded plug-ins, in load order.</summary>
     /// <typeparam name="TService">The service type.</typeparam>
-    /// <returns>The implementations.</returns>
+    /// <returns>The implementations. Transient and scoped instances are yours to dispose.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<TService> GetServices<TService>()
         where TService : class
