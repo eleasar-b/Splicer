@@ -3,9 +3,4 @@
     <RootNamespace>Splicer</RootNamespace>
     <Description>Types shared by Splicer hosts and plug-ins: IPlugin, PluginInfo, IExtensions&lt;T&gt; and the [SplicerContract] and [SplicerPlugin] attributes.</Description>
   </PropertyGroup>
-  <ItemGroup>
-    <!-- Part of the shared framework since .NET 11 -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(MsExtensionsVersion)"
-                      Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))" />
-  </ItemGroup>
 </Project>

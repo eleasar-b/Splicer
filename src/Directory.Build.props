@@ -1,18 +1,9 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
-  <!-- Packages are built for several frameworks, set through the environment variable
-       SplicerTargetFrameworks="net10.0;net11.0" (needs the .NET 11 SDK, see eng/pack.sh). Without
-       it, the single development framework is used. -->
-  <PropertyGroup Condition="'$(SplicerTargetFrameworks)' != ''">
-    <TargetFrameworks>$(SplicerTargetFrameworks)</TargetFrameworks>
-    <TargetFramework></TargetFramework>
-  </PropertyGroup>
-
-  <!-- Packages depend on the lowest patch of each framework's Microsoft.Extensions release -->
+  <!-- Packages depend on the lowest patch of the Microsoft.Extensions release, whatever the tests use -->
   <PropertyGroup>
-    <MsExtensionsVersion Condition="'$(TargetFramework)' == 'net10.0'">10.0.0</MsExtensionsVersion>
-    <MsExtensionsVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</MsExtensionsVersion>
+    <MsExtensionsVersion>11.0.0</MsExtensionsVersion>
   </PropertyGroup>
 
   <PropertyGroup>

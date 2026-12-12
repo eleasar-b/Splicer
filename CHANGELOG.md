@@ -11,6 +11,7 @@
 
 ### Breaking changes
 
+- The packages target only `net11.0`; `net10.0` is no longer supported.
 - `UnloadResult.StopErrors` is an `IReadOnlyList<PluginError>` instead of a list of exceptions. A
   `PluginError` holds the exception's type, message and full text as strings: the exception object
   of a plug-in would keep the plug-in in memory.

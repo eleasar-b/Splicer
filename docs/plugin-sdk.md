@@ -53,8 +53,7 @@ not copied:
 ```
 
 Since .NET 11, the `Microsoft.Extensions.*.Abstractions` packages (logging, options, configuration,
-DI and others) are part of the shared framework. A `net11.0` plug-in needs no reference to them;
-on `net10.0`, reference them with `SplicerShared="true"`.
+DI and others) are part of the shared framework, so a plug-in needs no reference to them.
 
 On a `ProjectReference` this sets `Private="false"` and `ExcludeAssets="runtime"`, so neither the
 project's own assembly nor its package dependencies are copied. The shared project's own project

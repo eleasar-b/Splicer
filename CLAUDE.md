@@ -33,9 +33,8 @@ needs a test that unloads and calls `UnloadResult.WaitForCollection`.
 ## Build and test
 
 ```sh
-dotnet test                              # .NET 10 SDK
-dotnet test -p:SplicerTfm=net11.0        # .NET 11 SDK
-eng/pack.sh --suffix dev                 # NuGet packages (net10.0 + net11.0, needs the .NET 11 SDK)
+dotnet test                              # .NET 11 SDK
+eng/pack.sh --suffix dev                 # NuGet packages (net11.0)
 tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"   # end-to-end test of the packages
 ```
 
