@@ -2,7 +2,5 @@
   <ItemGroup>
     <!-- ASP.NET Core comes from the host's shared framework -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <!-- Compile-time only; the host provides IEndpointModule -->
-    <ProjectReference Include="../../src/Splicer.AspNetCore.Abstractions/Splicer.AspNetCore.Abstractions.csproj" SplicerShared="true" />
   </ItemGroup>
 </Project>

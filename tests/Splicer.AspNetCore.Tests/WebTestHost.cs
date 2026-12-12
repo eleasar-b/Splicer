@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Splicer.AspNetCore.Tests;
 
-/// <summary>An ASP.NET Core application on a test server with Splicer and plug-in endpoints.</summary>
+/// <summary>An ASP.NET Core application on a test server with Splicer and plug-in controllers.</summary>
 internal sealed class WebTestHost : IAsyncDisposable
 {
     /// <summary>The time a test waits for plug-ins to be collected.</summary>
@@ -28,21 +28,21 @@ internal sealed class WebTestHost : IAsyncDisposable
 
     /// <summary>Builds and starts an application.</summary>
     /// <param name="configureOptions">Optional configuration of the endpoint options.</param>
-    /// <param name="configureEndpoints">Optional conventions for all plug-in endpoints.</param>
-    /// <param name="beforeMap">Runs after the application is built, before the plug-in endpoints are mapped.</param>
+    /// <param name="configureEndpoints">Optional conventions for all plug-in controllers.</param>
+    /// <param name="beforeMap">Runs after the application is built, before the plug-in controllers are mapped.</param>
     /// <returns>The started application.</returns>
     public static async Task<WebTestHost> StartAsync(
-        Action<PluginEndpointOptions>? configureOptions = null,
+        Action<PluginControllerOptions>? configureOptions = null,
         Action<IEndpointConventionBuilder>? configureEndpoints = null,
         Action<PluginHost>? beforeMap = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddSplicer().AddPluginEndpoints(configureOptions);
+        builder.Services.AddSplicer().AddPluginControllers(configureOptions);
 
         var app = builder.Build();
         beforeMap?.Invoke(app.Services.GetRequiredService<PluginHost>());
-        var conventions = app.MapPluginEndpoints();
+        var conventions = app.MapPluginControllers();
         configureEndpoints?.Invoke(conventions);
         app.MapGet("/host", () => "host");
         await app.StartAsync();

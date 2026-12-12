@@ -1,12 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>ASP.NET Core integration for Splicer: plug-ins add Minimal API endpoints that appear when the plug-in is loaded and disappear, after in-flight requests have finished, when it is unloaded.</Description>
-    <PackageTags>$(PackageTags);aspnetcore;minimal-api;endpoints</PackageTags>
+    <Description>ASP.NET Core integration for Splicer: plug-ins add MVC controllers that appear when the plug-in is loaded and disappear, after in-flight requests have finished, when it is unloaded.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;mvc;controllers</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Splicer/Splicer.csproj" />
-    <ProjectReference Include="../Splicer.AspNetCore.Abstractions/Splicer.AspNetCore.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Splicer.AspNetCore.Tests" />

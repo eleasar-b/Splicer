@@ -25,7 +25,7 @@ To set the version once for a whole solution, leave it out of the project files 
 |---|---|
 | Dynamic loading | Sets `EnableDynamicLoading`, so every private dependency is copied into the plug-in folder and listed in its `.deps.json`. |
 | Abstractions | References `EByte.Splicer.Abstractions` of the same version as the SDK, for compiling only. The host provides the assembly at run time. |
-| Shared packages | Never copies the files of `EByte.Splicer.Abstractions`, `EByte.Splicer.AspNetCore.Abstractions` and `Microsoft.Extensions.DependencyInjection.Abstractions` into the plug-in folder; Splicer always loads them from the host. |
+| Shared packages | Never copies the files of `EByte.Splicer.Abstractions` and `Microsoft.Extensions.DependencyInjection.Abstractions` into the plug-in folder; Splicer always loads them from the host. |
 | Contracts | `<SplicerProjectKind>Contract</SplicerProjectKind>` adds `[assembly: SplicerContract]` and builds a plain library. |
 | Deployment | `<SplicerDeployDirectory>` copies the build output to `<dir>/<AssemblyName>/` after every build. |
 

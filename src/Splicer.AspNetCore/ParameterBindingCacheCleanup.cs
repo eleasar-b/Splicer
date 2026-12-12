@@ -4,7 +4,7 @@ using System.Reflection;
 namespace Splicer.AspNetCore;
 
 /// <summary>
-/// Removes plug-in types from the cache in which Minimal APIs remember how to bind each parameter type.
+/// Removes plug-in types from the cache in which ASP.NET Core remembers how to bind each parameter type.
 /// </summary>
 /// <remarks>
 /// ASP.NET Core keeps a process-wide <c>ParameterBindingMethodCache</c> (a copy of it in several of
@@ -70,19 +70,10 @@ internal static class ParameterBindingCacheCleanup
     {
         foreach (var field in cache.GetType().GetFields(InstanceFields))
         {
-            if (field.GetValue(cache) is not IDictionary dictionary || !IsKeyedByType(field.FieldType))
+            if (TypeKeyedCaches.IsKeyedByType(field.FieldType) && field.GetValue(cache) is IDictionary dictionary)
             {
-                continue;
-            }
-
-            // Concurrent dictionaries can be enumerated and changed at the same time.
-            foreach (var key in dictionary.Keys.Cast<Type>().Where(CollectibleTypes.Involves).ToList())
-            {
-                dictionary.Remove(key);
+                TypeKeyedCaches.RemoveCollectibleKeys(dictionary);
             }
         }
     }
-
-    private static bool IsKeyedByType(Type dictionaryType)
-        => dictionaryType.IsConstructedGenericType && dictionaryType.GenericTypeArguments[0] == typeof(Type);
 }

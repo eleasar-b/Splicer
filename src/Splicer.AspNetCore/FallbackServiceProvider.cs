@@ -1,25 +1,20 @@
-using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace Splicer.AspNetCore;
 
 /// <summary>
-/// Resolves services from a plug-in's provider first and from the host's provider second. Used while
-/// a plug-in's endpoints are built (with the root providers) and for each request (with a scope of
-/// the plug-in's provider and the host's request services).
+/// Resolves services from a scope of a plug-in's provider first and from the host's request services
+/// second. It is <c>HttpContext.RequestServices</c> while a plug-in controller handles a request.
 /// </summary>
 /// <remarks>
 /// Service types that involve a plug-in type, such as <c>ILogger&lt;TodoEndpoints&gt;</c>, are never
 /// resolved from the host: the host's container would cache them and keep the plug-in in memory.
 /// The plug-in's container builds them instead if the host exposes the open generic (see
-/// <c>SplicerOptions.ExposeHostService</c>). For the same reason the Minimal API JSON options are
-/// the plug-in's own copy (see <see cref="PluginJsonOptions"/>).
+/// <c>SplicerOptions.ExposeHostService</c>).
 /// </remarks>
-/// <param name="plugin">The plug-in's provider or scope.</param>
-/// <param name="host">The host's provider or request services.</param>
-/// <param name="json">The plug-in's JSON options.</param>
-internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceProvider host, IOptions<JsonOptions> json)
+/// <param name="plugin">The request's scope of the plug-in's provider.</param>
+/// <param name="host">The host's request services.</param>
+internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceProvider host)
     : IKeyedServiceProvider, IServiceProviderIsKeyedService
 {
     /// <inheritdoc />
@@ -34,12 +29,7 @@ internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceP
             return this;
         }
 
-        if (serviceType == typeof(IOptions<JsonOptions>))
-        {
-            return json;
-        }
-
-        var service = plugin.GetService(serviceType);
+        var service = TryPlugin(() => plugin.GetService(serviceType));
         return (service is null || IsEmptySequence(service)) && !CollectibleTypes.Involves(serviceType)
             ? host.GetService(serviceType) ?? service
             : service;
@@ -48,7 +38,7 @@ internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceP
     /// <inheritdoc />
     public object? GetKeyedService(Type serviceType, object? serviceKey)
     {
-        var service = (plugin as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey);
+        var service = TryPlugin(() => (plugin as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey));
         return (service is null || IsEmptySequence(service)) && !CollectibleTypes.Involves(serviceType)
             ? (host as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey) ?? service
             : service;
@@ -62,15 +52,31 @@ internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceP
     /// <inheritdoc />
     public bool IsService(Type serviceType)
         => serviceType == typeof(IServiceProvider)
-           || (plugin.GetService(typeof(IServiceProviderIsService)) as IServiceProviderIsService)?.IsService(serviceType) == true
+           || (TryPlugin(() => plugin.GetService(typeof(IServiceProviderIsService))) as IServiceProviderIsService)?.IsService(serviceType) == true
            || (!CollectibleTypes.Involves(serviceType)
                && (host.GetService(typeof(IServiceProviderIsService)) as IServiceProviderIsService)?.IsService(serviceType) == true);
 
     /// <inheritdoc />
     public bool IsKeyedService(Type serviceType, object? serviceKey)
-        => (plugin.GetService(typeof(IServiceProviderIsKeyedService)) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true
+        => (TryPlugin(() => plugin.GetService(typeof(IServiceProviderIsKeyedService))) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true
            || (!CollectibleTypes.Involves(serviceType)
                && (host.GetService(typeof(IServiceProviderIsKeyedService)) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true);
+
+    /// <summary>
+    /// Resolves from the plug-in. If the plug-in was unloaded while the request was still running
+    /// (the drain timed out), its container is disposed; then only the host's services are left.
+    /// </summary>
+    private static object? TryPlugin(Func<object?> resolve)
+    {
+        try
+        {
+            return resolve();
+        }
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Microsoft DI resolves <c>IEnumerable&lt;T&gt;</c> without registrations to an empty array.</summary>
     private static bool IsEmptySequence(object service) => service is Array { Length: 0 };

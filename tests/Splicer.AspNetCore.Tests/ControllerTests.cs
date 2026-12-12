@@ -1,15 +1,16 @@
 using Microsoft.AspNetCore.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
 
 namespace Splicer.AspNetCore.Tests;
 
-/// <summary>Tests that plug-ins add endpoints to an ASP.NET Core application and take them away again.</summary>
+/// <summary>Tests that plug-ins add controllers to an ASP.NET Core application and take them away again.</summary>
 [Collection(SerialTests.Name)]
-public sealed class EndpointTests
+public sealed class ControllerTests
 {
     /// <summary>The main scenario: load, call, unload, 404, and the plug-in is gone from memory.</summary>
     [Fact]
-    public async Task Plugin_endpoints_work_until_unload_and_the_plugin_is_collected()
+    public async Task Plugin_controllers_work_until_unload_and_the_plugin_is_collected()
     {
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync();
@@ -20,7 +21,7 @@ public sealed class EndpointTests
         using (var created = await web.Client.PostAsJsonAsync(new Uri("/todos", UriKind.Relative), new { title = "Write tests" }))
         {
             Assert.Equal(201, (int)created.StatusCode);
-            Assert.Equal("/todos/1", created.Headers.Location?.OriginalString);
+            Assert.Equal("/todos/1", created.Headers.Location?.AbsolutePath);
         }
 
         Assert.Equal((200, """{"id":1,"title":"Write tests","done":false}"""), await web.GetAsync("/todos/1"));
@@ -30,7 +31,7 @@ public sealed class EndpointTests
 
         Assert.Equal(404, (await web.GetAsync("/todos")).Status);
         Assert.Equal((200, "host"), await web.GetAsync("/host"));
-        AssertCollected(result);
+        await LeakAssert.CollectedAsync(result);
     }
 
     /// <summary>Collection must not depend on another request rebuilding the routing tables.</summary>
@@ -42,7 +43,7 @@ public sealed class EndpointTests
         web.Plugins.Load(sandbox["TodoApi"]);
         Assert.Equal(200, (await web.GetAsync("/todos")).Status);
 
-        AssertCollected(web.Plugins.Unload("TodoApi"));
+        await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 
     /// <summary>Handlers get plug-in services from a new scope per request and host services as well.</summary>
@@ -53,28 +54,28 @@ public sealed class EndpointTests
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["TodoApi"]);
 
-        var first = await web.Client.GetFromJsonAsync<About>(new Uri("/todos/about", UriKind.Relative));
-        var second = await web.Client.GetFromJsonAsync<About>(new Uri("/todos/about", UriKind.Relative));
+        var first = JsonSerializer.Deserialize<About>((await web.GetAsync("/todos/about")).Body, JsonSerializerOptions.Web);
+        var second = JsonSerializer.Deserialize<About>((await web.GetAsync("/todos/about")).Body, JsonSerializerOptions.Web);
 
         Assert.Equal("TodoApi", first!.Plugin);
         Assert.NotEqual(first.Request, second!.Request);
-        AssertCollected(web.Plugins.Unload("TodoApi"));
+        await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 
     /// <summary>Plug-ins loaded before the endpoints are mapped are picked up.</summary>
     [Fact]
-    public async Task Plugins_loaded_before_mapping_get_their_endpoints()
+    public async Task Plugins_loaded_before_mapping_get_their_controllers()
     {
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync(beforeMap: host => host.Load(sandbox["TodoApi"]));
 
         Assert.Equal((200, "[]"), await web.GetAsync("/todos"));
-        AssertCollected(web.Plugins.Unload("TodoApi"));
+        await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 
-    /// <summary>After a reload the plug-in's endpoints come back with fresh state.</summary>
+    /// <summary>After a reload the plug-in's controllers come back with fresh state.</summary>
     [Fact]
-    public async Task Reloaded_plugin_serves_its_endpoints_again()
+    public async Task Reloaded_plugin_serves_its_controllers_again()
     {
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync();
@@ -86,13 +87,13 @@ public sealed class EndpointTests
         var reload = web.Plugins.Reload("TodoApi");
 
         Assert.Equal((200, "[]"), await web.GetAsync("/todos"));
-        AssertCollected(reload.Unloaded);
-        AssertCollected(web.Plugins.Unload("TodoApi"));
+        await LeakAssert.CollectedAsync(reload.Unloaded);
+        await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 
-    /// <summary>Conventions from MapPluginEndpoints apply to every plug-in endpoint, which carries its plug-in id.</summary>
+    /// <summary>Conventions from MapPluginControllers apply to every plug-in controller, which carries its plug-in id.</summary>
     [Fact]
-    public async Task Host_conventions_apply_to_plugin_endpoints()
+    public async Task Host_conventions_apply_to_plugin_controllers()
     {
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync(configureEndpoints: conventions => conventions.AddEndpointFilter(PluginHeaderFilter.InvokeAsync));
@@ -103,22 +104,14 @@ public sealed class EndpointTests
             Assert.Equal("TodoApi", Assert.Single(response.Headers.GetValues(PluginHeaderFilter.HeaderName)));
         }
 
-        AssertCollected(web.Plugins.Unload("TodoApi"));
+        await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 
-    /// <summary>AddPluginEndpoints needs AddSplicer.</summary>
+    /// <summary>AddPluginControllers needs AddSplicer.</summary>
     [Fact]
-    public void AddPluginEndpoints_requires_AddSplicer()
+    public void AddPluginControllers_requires_AddSplicer()
     {
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-        Assert.Throws<InvalidOperationException>(() => services.AddPluginEndpoints());
-    }
-
-    private static void AssertCollected(UnloadResult result)
-    {
-        if (!result.WaitForCollection(WebTestHost.CollectionTimeout))
-        {
-            Assert.Fail(string.Join(Environment.NewLine, result.DiagnoseLeaks()));
-        }
+        Assert.Throws<InvalidOperationException>(() => services.AddPluginControllers());
     }
 }

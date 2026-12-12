@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Builder;
 namespace Splicer.AspNetCore;
 
 /// <summary>
-/// The conventions the host added to all plug-in endpoints. They are applied to each plug-in's
-/// route group when the plug-in's endpoints are mapped.
+/// The conventions the host added to all plug-in controllers. MVC applies them to the endpoints of
+/// plug-in controllers whenever it builds its endpoints.
 /// </summary>
 internal sealed class PluginEndpointConventions : IEndpointConventionBuilder
 {
@@ -32,14 +32,14 @@ internal sealed class PluginEndpointConventions : IEndpointConventionBuilder
         }
     }
 
-    /// <summary>Adds all conventions to a plug-in's route group.</summary>
-    /// <param name="group">The plug-in's route group.</param>
-    public void ApplyTo(IEndpointConventionBuilder group)
+    /// <summary>Applies all conventions to one endpoint, of a plug-in controller.</summary>
+    /// <param name="builder">The endpoint's builder.</param>
+    public void Apply(EndpointBuilder builder)
     {
         lock (_gate)
         {
-            _conventions.ForEach(group.Add);
-            _finallyConventions.ForEach(group.Finally);
+            _conventions.ForEach(c => c(builder));
+            _finallyConventions.ForEach(c => c(builder));
         }
     }
 }

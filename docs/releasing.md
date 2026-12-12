@@ -1,7 +1,7 @@
 # Releasing to nuget.org
 
 Releases are published by `.github/workflows/publish.yml` when a tag `v<version>` is pushed, for
-example `v0.1.0` or `v0.2.0-beta.1`. The workflow tests on .NET 10 and .NET 11, packs all five
+example `v0.1.0` or `v0.2.0-beta.1`. The workflow tests on .NET 10 and .NET 11, packs all four
 packages with the version from the tag, runs the package smoke test and pushes the packages and
 their symbol packages to nuget.org.
 

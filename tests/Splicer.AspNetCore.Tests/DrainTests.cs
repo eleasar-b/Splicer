@@ -13,6 +13,7 @@ public sealed class DrainTests
         using var sandbox = new PluginSandbox("SlowApi");
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["SlowApi"]);
+        Assert.Equal(200, (await web.GetAsync("/slow/0")).Status);
 
         var request = web.GetAsync("/slow/1000");
         await Task.Delay(300);
@@ -24,7 +25,7 @@ public sealed class DrainTests
         Assert.Equal((200, "Waited 1000 ms"), await request);
         Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(400), TimeSpan.FromSeconds(9));
         Assert.Equal(404, (await web.GetAsync("/slow/0")).Status);
-        Assert.True(result.WaitForCollection(WebTestHost.CollectionTimeout), "SlowApi is still in memory.");
+        await LeakAssert.CollectedAsync(result);
     }
 
     /// <summary>After the drain timeout the plug-in is unloaded anyway; it is collected once the request ends.</summary>
@@ -34,6 +35,7 @@ public sealed class DrainTests
         using var sandbox = new PluginSandbox("SlowApi");
         await using var web = await WebTestHost.StartAsync(o => o.DrainTimeout = TimeSpan.FromMilliseconds(100));
         web.Plugins.Load(sandbox["SlowApi"]);
+        Assert.Equal(200, (await web.GetAsync("/slow/0")).Status);
 
         var request = web.GetAsync("/slow/2000");
         await Task.Delay(300);
@@ -44,6 +46,6 @@ public sealed class DrainTests
         Assert.False(request.IsCompleted);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"Unload took {clock.Elapsed}.");
         Assert.Equal((200, "Waited 2000 ms"), await request);
-        Assert.True(result.WaitForCollection(WebTestHost.CollectionTimeout), "SlowApi is still in memory.");
+        await LeakAssert.CollectedAsync(result);
     }
 }

@@ -16,8 +16,7 @@ other directly through interfaces, without RPC.
 | `EByte.Splicer` | hosts | `PluginHost`, `AddSplicer`, `PluginWatcher`, leak diagnostics |
 | `EByte.Splicer.Abstractions` | hosts and plug-ins | `IPlugin`, `IExtensions<T>`, attributes (comes with both of the others) |
 | `EByte.Splicer.Sdk` | plug-in projects | MSBuild project SDK that removes the plug-in boilerplate |
-| `EByte.Splicer.AspNetCore` | ASP.NET Core hosts | `AddPluginEndpoints`, `MapPluginEndpoints`: plug-ins add Minimal API endpoints |
-| `EByte.Splicer.AspNetCore.Abstractions` | plug-ins with endpoints | `IEndpointModule` |
+| `EByte.Splicer.AspNetCore` | ASP.NET Core hosts | `AddPluginControllers`, `MapPluginControllers`: plug-ins add MVC controllers |
 
 The host references the library:
 
@@ -127,17 +126,17 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
 
 ## ASP.NET Core
 
-Plug-ins can extend a running web API. A plug-in registers an `IEndpointModule` and maps Minimal
-API endpoints; the host adds them with two lines:
+Plug-ins can extend a running web API with ordinary attribute-routed controllers
+(`[ApiController]`, `[Route("todos")]`, `ControllerBase`); the host adds them with two lines:
 
 ```csharp
-builder.Services.AddSplicer().AddPluginEndpoints();
+builder.Services.AddSplicer().AddPluginControllers();
 // ...
-app.MapPluginEndpoints();
+app.MapPluginControllers();
 ```
 
-The endpoints appear when the plug-in is loaded. Each request runs in a scope of the plug-in's own
-container, with host services as a fallback. Unloading removes the endpoints (new requests get
+The controllers' actions appear when the plug-in is loaded. Each request runs in a scope of the plug-in's own
+container, with host services as a fallback. Unloading removes the actions (new requests get
 404), waits for in-flight requests and clears the framework caches that would otherwise keep the
 plug-in in memory. Details: [docs/aspnetcore.md](docs/aspnetcore.md). Try it with
 `dotnet run --project samples/Samples.WebHost`.
@@ -154,13 +153,12 @@ full trust inside the host process. Only load plug-ins you trust.
 | `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `IExtensions<T>`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
 | `src/Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer`, load context, metadata inspection, leak diagnostics (`Splicer.Diagnostics`) |
 | `src/Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
-| `src/Splicer.AspNetCore.Abstractions` | `IEndpointModule` (shared with the host) |
-| `src/Splicer.AspNetCore` | Plug-in endpoints for ASP.NET Core: dynamic endpoint data source, per-request scopes, drain on unload |
-| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `TodoApi` and `SlowApi` (endpoint plug-ins) with the web host `Samples.WebHost` |
+| `src/Splicer.AspNetCore` | Plug-in controllers for ASP.NET Core: application parts added and removed at run time, per-request scopes, drain on unload, cache cleanup |
+| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `TodoApi` and `SlowApi` (controller plug-ins) with the web host `Samples.WebHost` |
 | `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
-| `tests/Splicer.AspNetCore.Tests` | Integration tests for plug-in endpoints on a test server |
+| `tests/Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
 | `tests/PackageSmoke` | End-to-end test of the packed NuGet packages: plug-ins built with the SDK, loaded and unloaded by a host |
-| `eng/pack.sh` | Packs all five packages into `artifacts/packages` |
+| `eng/pack.sh` | Packs all four packages into `artifacts/packages` |
 | `.github/workflows` | `ci.yml` (tests on Linux and Windows with .NET 10 and 11, packs, smoke-tests), `publish.yml` (release to nuget.org on a `v*` tag, see [docs/releasing.md](docs/releasing.md)) |
 
 ```sh
