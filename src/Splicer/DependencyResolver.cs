@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.Loader;
 
 namespace Splicer;
@@ -9,18 +10,19 @@ namespace Splicer;
 /// <param name="sharedAssemblies">Assembly names the host shares with all plug-ins.</param>
 internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
 {
-    private static readonly Lazy<HashSet<string>> s_trustedPlatformAssemblies = new(() =>
+    private static readonly Lazy<Dictionary<string, string>> s_trustedPlatformAssemblies = new(() =>
         ((AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string) ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(Path.GetFileNameWithoutExtension)
-            .OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase));
+            .DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase));
 
     /// <summary>Plans loading <paramref name="candidates"/> next to the already loaded plug-ins.</summary>
     /// <param name="loaded">The plug-ins that are already loaded.</param>
-    /// <param name="candidates">The plug-ins to load. Must not contain loaded plug-ins.</param>
+    /// <param name="candidates">The plug-ins to load.</param>
     /// <returns>The candidates in an order that loads dependencies first.</returns>
-    /// <exception cref="PluginException">Duplicate ids, conflicting contracts, missing or circular dependencies.</exception>
+    /// <exception cref="PluginException">
+    /// Duplicate or already loaded ids, conflicting contracts, missing, incompatible or circular dependencies.
+    /// </exception>
     public IReadOnlyList<PlannedLoad> Plan(IEnumerable<PluginDescriptor> loaded, IReadOnlyList<PluginDescriptor> candidates)
     {
         var duplicate = candidates.GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
@@ -28,6 +30,18 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         {
             throw new PluginException($"Several folders contain the plug-in '{duplicate.Key}'.");
         }
+
+        var loadedList = loaded.ToList();
+        foreach (var candidate in candidates)
+        {
+            if (loadedList.FirstOrDefault(l => string.Equals(l.Id, candidate.Id, StringComparison.OrdinalIgnoreCase)) is { } existing)
+            {
+                throw new PluginException(
+                    $"The plug-in '{candidate.Id}' in '{candidate.Directory}' is already loaded from '{existing.Directory}'.");
+            }
+        }
+
+        loaded = loadedList;
 
         var exporters = new Dictionary<string, PluginDescriptor>(StringComparer.OrdinalIgnoreCase);
         foreach (var plugin in loaded.Concat(candidates))
@@ -82,10 +96,16 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
                     dependencies.Add(exporter.Id);
                 }
             }
-            else if (!IsHostAssembly(reference.Name))
+            else if (!TryGetHostVersion(reference.Name, out var hostVersion))
             {
                 throw new PluginException(
                     $"Plug-in '{plugin.Id}' references '{reference}', but neither a loaded plug-in nor the host provides it.");
+            }
+            else if (hostVersion is not null && hostVersion < reference.Version)
+            {
+                throw new PluginException(
+                    $"Plug-in '{plugin.Id}' was built against {reference}, but the host provides version {hostVersion}. " +
+                    "Update the host or build the plug-in against the host's version.");
             }
         }
 
@@ -103,11 +123,38 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         }
     }
 
-    /// <summary>True if the default load context can provide the assembly (framework, host, shared).</summary>
-    private bool IsHostAssembly(string name)
-        => sharedAssemblies.Contains(name)
-           || s_trustedPlatformAssemblies.Value.Contains(name)
-           || AssemblyLoadContext.Default.Assemblies.Any(a => string.Equals(a.GetName().Name, name, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// Checks whether the default load context can provide an assembly (framework, host, shared) and
+    /// in which version. The version is null if it cannot be determined yet.
+    /// </summary>
+    private bool TryGetHostVersion(string name, out Version? version)
+    {
+        version = null;
+        var loaded = AssemblyLoadContext.Default.Assemblies
+            .FirstOrDefault(a => string.Equals(a.GetName().Name, name, StringComparison.OrdinalIgnoreCase));
+        if (loaded is not null)
+        {
+            version = loaded.GetName().Version;
+            return true;
+        }
+
+        if (s_trustedPlatformAssemblies.Value.TryGetValue(name, out var path))
+        {
+            try
+            {
+                version = AssemblyName.GetAssemblyName(path).Version;
+            }
+            catch (Exception ex) when (ex is IOException or BadImageFormatException or UnauthorizedAccessException)
+            {
+                // Provided, version unknown.
+            }
+
+            return true;
+        }
+
+        // A shared assembly that is not loaded yet: the host may still load it.
+        return sharedAssemblies.Contains(name);
+    }
 
     private static List<PlannedLoad> SortTopologically(
         IReadOnlyList<PluginDescriptor> candidates,

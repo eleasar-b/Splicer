@@ -15,30 +15,33 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
     /// Adds the plug-in to the host's table. Called before <see cref="IPlugin.OnStarted"/>, so the
     /// plug-in can already be found while it starts.
     /// </param>
-    /// <param name="unregister">Removes the plug-in again if starting fails.</param>
-    /// <exception cref="PluginException">The plug-in could not be loaded or started.</exception>
+    /// <param name="unregister">Removes exactly this plug-in from the table again if starting fails.</param>
+    /// <exception cref="PluginException">
+    /// The plug-in could not be loaded or started. It carries no inner exception, because an
+    /// exception from plug-in code would keep the plug-in in memory; the message contains the details.
+    /// </exception>
     // NoInlining: locals holding plug-in types must not end up in the caller's stack frame,
     // otherwise they keep the load context alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public void Start(PluginDescriptor descriptor, List<LoadedPlugin> dependencies, Action<LoadedPlugin> register, Action<string> unregister)
+    public void Start(PluginDescriptor descriptor, List<LoadedPlugin> dependencies, Action<LoadedPlugin> register, Action<LoadedPlugin> unregister)
     {
         var context = new PluginLoadContext(descriptor, sharedAssemblies, dependencies.Select(d => d.Context).ToList());
-        ServiceProvider? provider = null;
+        string? failure = null;
         try
         {
-            var instance = PluginActivator.Create(descriptor, context);
-            provider = serviceBuilder.Build(descriptor, instance, dependencies, out var ownDescriptors);
-
-            register(new LoadedPlugin(descriptor, dependencies, context, instance, provider, ownDescriptors));
-            instance.OnStarted(provider);
+            failure = TryStart(descriptor, dependencies, context, register, unregister);
         }
-        catch (Exception ex)
+        finally
         {
-            unregister(descriptor.Id);
-            provider?.Dispose();
-            context.Unload();
-            throw ex as PluginException
-                ?? new PluginException($"Plug-in '{descriptor.Id}' could not be loaded: {ex.Message}", ex);
+            if (failure is not null)
+            {
+                context.Unload();
+            }
+        }
+
+        if (failure is not null)
+        {
+            throw new PluginException(failure);
         }
     }
 
@@ -60,16 +63,80 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
             result.AddStopError(plugin.Id, ex);
         }
 
-        try
+        if (DisposeServices(plugin.Services) is { } error)
         {
-            plugin.Services.Dispose();
-        }
-        catch (Exception ex)
-        {
-            result.AddStopError(plugin.Id, ex);
+            result.AddStopError(plugin.Id, error);
         }
 
         plugin.Context.Unload();
         result.Add(plugin.Id, new WeakReference(plugin.Context, trackResurrection: false));
+    }
+
+    /// <summary>Starts the plug-in and returns null, or rolls back and returns the error text.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string? TryStart(
+        PluginDescriptor descriptor,
+        List<LoadedPlugin> dependencies,
+        PluginLoadContext context,
+        Action<LoadedPlugin> register,
+        Action<LoadedPlugin> unregister)
+    {
+        IPlugin? instance = null;
+        ServiceProvider? provider = null;
+        LoadedPlugin? loaded = null;
+        var started = false;
+        try
+        {
+            instance = PluginActivator.Create(descriptor, context);
+            provider = serviceBuilder.Build(descriptor, instance, dependencies, out var ownDescriptors);
+            loaded = new LoadedPlugin(descriptor, dependencies, context, instance, provider, ownDescriptors);
+            register(loaded);
+            started = true;
+            instance.OnStarted(provider);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            if (loaded is not null)
+            {
+                unregister(loaded);
+            }
+
+            // OnStarted may have started timers or threads halfway; give the plug-in the chance to stop them.
+            if (started)
+            {
+                try
+                {
+                    instance!.OnStopping();
+                }
+                catch (Exception)
+                {
+                    // The start failure is what the caller needs to see.
+                }
+            }
+
+            DisposeServices(provider);
+            return ex is PluginException
+                ? ex.Message
+                : $"Plug-in '{descriptor.Id}' could not be loaded: {ex}";
+        }
+    }
+
+    /// <summary>
+    /// Disposes a plug-in's container. <see cref="IAsyncDisposable.DisposeAsync"/> also disposes
+    /// services that only implement <see cref="IAsyncDisposable"/>; <c>Dispose</c> would throw there.
+    /// </summary>
+    /// <returns>The exception, or null.</returns>
+    private static Exception? DisposeServices(ServiceProvider? provider)
+    {
+        try
+        {
+            provider?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
     }
 }

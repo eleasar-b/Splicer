@@ -83,6 +83,24 @@ Service types built on plug-in types, such as `ILogger<TodosController>` or
 the plug-in in memory. The plug-in's container builds them if the host exposes the open generic
 type (`ExposeHostService(typeof(ILogger<>))`; `AddPluginControllers` does that for logging).
 
+ASP.NET Core's own services, and options of ASP.NET Core types such as `IOptions<JsonOptions>`, are
+taken from the host first, so a plug-in that calls `AddOptions()` or `AddLogging()` does not hide
+the application's settings. `IServiceScopeFactory` stays the plug-in's own, so that scopes created
+during a request can resolve the plug-in's services.
+
+## Security
+
+Plug-ins run in the application's process with its full permissions; Splicer is not a sandbox.
+Load only plug-ins you trust. In particular, a plug-in controller can
+
+- use any route, including one the host already uses, and
+- carry `[AllowAnonymous]`, which overrides `RequireAuthorization()` on `MapPluginControllers()`.
+
+To require authentication for every endpoint unless it opts out, set
+`AuthorizationOptions.FallbackPolicy`; to keep plug-ins away from host routes, review the routes of
+the plug-ins you deploy. Protect the endpoints that load and unload plug-ins like any other
+administrative API (the sample maps them in the Development environment only).
+
 ## Unloading
 
 When a plug-in is being unloaded (`PluginUnloading`), Splicer
@@ -98,7 +116,18 @@ When a plug-in is being unloaded (`PluginUnloading`), Splicer
 
 Unloading runs while the plug-in host holds its lock. A plug-in request that calls `PluginHost`
 during that time waits for the unload, so the drain times out; avoid calling the host from
-plug-in controllers.
+plug-in controllers. Plug-ins are drained one after the other, so unloading a plug-in with
+dependents can take up to `DrainTimeout` once per plug-in. `Timeout.InfiniteTimeSpan` waits until
+the requests have ended. When the application stops, all plug-ins are unloaded while the host's
+services still work.
+
+A failing cleanup step (for example a third-party hot reload handler that throws) is logged as a
+warning and does not stop the unload.
+
+MVC's actions are built once when `MapPluginControllers` runs; afterwards only the rebuild that
+Splicer triggers reads the application parts. Other code that reads
+`ApplicationPartManager.ApplicationParts` while a plug-in is loaded or unloaded (ApiExplorer, view
+components) is not synchronized with those changes.
 
 ## Framework caches
 
@@ -116,14 +145,15 @@ Each of them would keep an unloaded plug-in in memory; the integration tests
 | Servers reuse `HttpContext` for the next request on a connection; until then it references the last endpoint, and the form feature may too. | After the request has run, the endpoint on the `HttpContext` is replaced with a stub that only holds the route template (for logging and metrics) and the plug-in id; the form feature is replaced with one that holds only the parsed form. |
 
 The reflection-based steps depend on private implementation details. If a future ASP.NET Core
-version changes them, Splicer skips the step and the integration tests show the leak, so run them
-against every new .NET version.
+version changes them, Splicer skips the step and logs a warning when `MapPluginControllers` runs;
+`FrameworkCacheTargetTests` and the leak tests fail, so run them against every new .NET version.
 
 ## Not supported yet
 
 - Razor Pages, views and view components (only controllers that return data).
 - Conventional routes (`MapControllerRoute`) are not tested with plug-in controllers; use attribute
   routing.
-- Updating OpenAPI documents when plug-ins come and go.
+- Updating OpenAPI documents when plug-ins come and go. ApiExplorer also keeps the descriptions of
+  an unloaded plug-in's actions, and with them the plug-in, until it is read again.
 - Cancelling long-running requests (streaming, WebSockets) when the drain timeout expires; actions
   should watch `HttpContext.RequestAborted`.

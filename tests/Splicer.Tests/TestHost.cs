@@ -16,15 +16,46 @@ internal static class TestHost
     /// <param name="phrase">The greeting phrase the host provides.</param>
     /// <returns>The plug-in host.</returns>
     public static PluginHost Create(string phrase = "Hello")
+        => CreateProvider(s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase(phrase))).GetRequiredService<PluginHost>();
+
+    /// <summary>Creates a host's service provider with logging exposed and Splicer registered.</summary>
+    /// <param name="configure">Adds the host's own services.</param>
+    /// <param name="options">Further Splicer options.</param>
+    /// <returns>The host's service provider.</returns>
+    public static ServiceProvider CreateProvider(Action<IServiceCollection> configure, Action<SplicerOptions>? options = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IGreetingPhrase>(new GreetingPhrase(phrase));
-        services.AddSplicer(o => o
-            .ExposeHostService<ILoggerFactory>()
-            .ExposeHostService(typeof(ILogger<>))
-            .SharedAssemblies.Add("Samples.HostContracts"));
-        return services.BuildServiceProvider().GetRequiredService<PluginHost>();
+        configure(services);
+        services.AddSplicer(o =>
+        {
+            o.ExposeHostService<ILoggerFactory>()
+                .ExposeHostService(typeof(ILogger<>))
+                .SharedAssemblies.Add("Samples.HostContracts");
+            options?.Invoke(o);
+        });
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>Runs garbage collections until the condition holds or the collection timeout expires.</summary>
+    /// <param name="condition">The condition.</param>
+    /// <returns>True if the condition holds.</returns>
+    public static bool CollectUntil(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + CollectionTimeout;
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline)
+            {
+                return false;
+            }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            Thread.Sleep(10);
+        }
+
+        return true;
     }
 
     /// <summary>

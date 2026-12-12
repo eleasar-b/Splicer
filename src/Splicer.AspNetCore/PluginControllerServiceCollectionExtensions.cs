@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -15,6 +16,7 @@ public static class PluginControllerServiceCollectionExtensions
     /// the controllers with <see cref="PluginControllerEndpointRouteBuilderExtensions.MapPluginControllers"/>.
     /// Adds the MVC controller services (<c>AddControllers</c>) if the application has not done so,
     /// and exposes <see cref="ILoggerFactory"/> and <see cref="ILogger{TCategoryName}"/> to plug-ins.
+    /// All plug-ins are unloaded when the application stops, while the host's services still work.
     /// </summary>
     /// <param name="services">The host's service collection.</param>
     /// <param name="configure">Optional configuration of the <see cref="PluginControllerOptions"/>.</param>
@@ -46,6 +48,7 @@ public static class PluginControllerServiceCollectionExtensions
             sp.GetRequiredService<PluginActionDescriptorChangeProvider>(),
             options,
             sp.GetService<ILoggerFactory>()?.CreateLogger("Splicer.AspNetCore") ?? NullLogger.Instance));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, PluginHostShutdown>());
         return services;
     }
 }

@@ -23,6 +23,10 @@ internal static class AssemblyInspector
         {
             throw new PluginException($"'{path}' is not a valid DLL: {ex.Message}", ex);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new PluginException($"'{path}' cannot be read: {ex.Message}", ex);
+        }
     }
 
     private static AssemblyFacts? Read(string path)
@@ -67,36 +71,57 @@ internal static class AssemblyInspector
         return new AssemblyFacts(new AssemblyIdentity(md.GetString(assembly.Name), assembly.Version), path, isContract, pluginId, HasPluginEntry(md), references);
     }
 
-    /// <summary>True if the assembly has a public, non-abstract class that implements Splicer.IPlugin.</summary>
+    /// <summary>
+    /// True if the assembly has a public, non-abstract, non-nested class that implements Splicer.IPlugin,
+    /// directly or through base classes in the same assembly (the same rule as <see cref="PluginActivator"/>).
+    /// Base classes from other assemblies cannot be followed without loading them.
+    /// </summary>
     private static bool HasPluginEntry(MetadataReader md)
     {
         foreach (var handle in md.TypeDefinitions)
         {
             var type = md.GetTypeDefinition(handle);
             var attributes = type.Attributes;
-            if ((attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public)
+            if ((attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public
+                || (attributes & (TypeAttributes.Abstract | TypeAttributes.Interface)) != 0)
             {
                 continue;
             }
 
-            if ((attributes & (TypeAttributes.Abstract | TypeAttributes.Interface)) != 0)
+            if (ImplementsPlugin(md, handle))
             {
-                continue;
+                return true;
             }
+        }
 
+        return false;
+    }
+
+    private static bool ImplementsPlugin(MetadataReader md, TypeDefinitionHandle handle)
+    {
+        for (var depth = 0; depth < 64; depth++)
+        {
+            var type = md.GetTypeDefinition(handle);
             foreach (var implHandle in type.GetInterfaceImplementations())
             {
                 var iface = md.GetInterfaceImplementation(implHandle).Interface;
-                if (iface.Kind == HandleKind.TypeReference)
+                if (iface.Kind == HandleKind.TypeReference
+                    && md.GetTypeReference((TypeReferenceHandle)iface) is var reference
+                    && md.GetString(reference.Namespace) == "Splicer"
+                    && md.GetString(reference.Name) == "IPlugin")
                 {
-                    var reference = md.GetTypeReference((TypeReferenceHandle)iface);
-                    if (md.GetString(reference.Namespace) == "Splicer" && md.GetString(reference.Name) == "IPlugin")
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
+
+            if (type.BaseType.Kind != HandleKind.TypeDefinition)
+            {
+                return false; // System.Object, or a base class from another assembly
+            }
+
+            handle = (TypeDefinitionHandle)type.BaseType;
         }
+
         return false;
     }
 

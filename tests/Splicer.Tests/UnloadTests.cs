@@ -65,12 +65,19 @@ public sealed class UnloadTests
         using var host = TestHost.Create();
         host.Load(sandbox["Leaky"]);
 
-        var result = host.Unload("Leaky");
+        try
+        {
+            var result = host.Unload("Leaky");
 
-        Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
-        Assert.Equal(["Leaky"], result.StillAlive);
+            Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
+            Assert.Equal(["Leaky"], result.StillAlive);
 
-        HostEvents.ClearTick();
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+            HostEvents.ClearTick();
+            Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+        }
+        finally
+        {
+            HostEvents.ClearTick();
+        }
     }
 }

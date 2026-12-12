@@ -13,7 +13,8 @@ public sealed record LeakReport(string PluginId, IReadOnlyList<LeakCause> Causes
         ? $"Plug-in '{PluginId}' is still in memory: {string.Join(" ", Causes.Select(c => c.Description))}"
         : $"Plug-in '{PluginId}' is still in memory, but no reference was found from shared static fields, " +
           "events, timers, the thread pool, host services or other plug-ins. It is probably held by a thread " +
-          "that is still running plug-in code, by a GCHandle or by native code. Make sure IPlugin.OnStopping " +
+          "that is still running plug-in code, a thread-static field, a ConditionalWeakTable or DependentHandle, " +
+          "a static field of a closed generic type, a GCHandle or native code. Make sure IPlugin.OnStopping " +
           "stops all threads. 'dotnet-dump analyze' with 'gcroot' shows the exact root.";
 
     /// <summary>Returns the summary followed by each cause's path.</summary>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- Compile-time only; at run time Greeter.Contracts comes from the Greeter plug-in's context -->
+    <ProjectReference Include="../Greeter.Contracts/Greeter.Contracts.csproj" SplicerShared="true" />
+  </ItemGroup>
+</Project>

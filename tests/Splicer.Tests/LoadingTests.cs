@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Splicer.Tests;
 
@@ -67,8 +69,14 @@ public sealed class LoadingTests
         using var host = TestHost.Create();
         host.Load(sandbox["Greeter"]);
 
+        // Loaded from memory, not mapped from the file. Only Windows would refuse the delete otherwise.
+        Assert.Equal("", MainAssemblyLocation(host, "Greeter"));
         File.Delete(Path.Combine(sandbox["Greeter"], "Greeter.dll"));
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string MainAssemblyLocation(PluginHost host, string pluginId)
+        => host.GetPluginServices(pluginId).GetRequiredService<PluginInfo>().Assembly!.Location;
 
     /// <summary>The host raises events when plug-ins are loaded and unloaded.</summary>
     [Fact]

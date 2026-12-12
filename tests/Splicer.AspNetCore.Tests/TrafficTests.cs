@@ -1,0 +1,41 @@
+namespace Splicer.AspNetCore.Tests;
+
+/// <summary>Tests that loading and unloading plug-ins does not disturb requests that run at the same time.</summary>
+[Collection(SerialTests.Name)]
+public sealed class TrafficTests
+{
+    /// <summary>Requests to the host keep succeeding while a plug-in is loaded and unloaded repeatedly.</summary>
+    [Fact]
+    public async Task Load_and_unload_under_request_traffic()
+    {
+        using var sandbox = new PluginSandbox("TodoApi");
+        await using var web = await WebTestHost.StartAsync();
+        using var stop = new CancellationTokenSource();
+        var failures = new List<int>();
+
+        async Task SendAsync()
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                var (status, _) = await web.GetAsync("/host");
+                var (todos, _) = await web.GetAsync("/todos");
+                lock (failures)
+                {
+                    failures.AddRange(new[] { status, todos }.Where(s => s is not 200 and not 404));
+                }
+            }
+        }
+
+        var traffic = Enumerable.Range(0, 4).Select(_ => Task.Run(SendAsync)).ToList();
+        for (var round = 0; round < 5; round++)
+        {
+            await Task.Run(() => web.Plugins.Load(sandbox["TodoApi"]));
+            await Task.Delay(50);
+            await Task.Run(() => web.Plugins.Unload("TodoApi"));
+        }
+
+        await stop.CancelAsync();
+        await Task.WhenAll(traffic);
+        Assert.Empty(failures);
+    }
+}

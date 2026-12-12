@@ -10,6 +10,12 @@
   </PropertyGroup>
   <Import Project="../src/Splicer.Sdk/Sdk/Splicer.Plugin.props" Condition="'$(UseSplicerSdkFromSource)' == 'true'" />
 
+  <!-- The shipped SDK imports Splicer.Plugin.targets right after the project file. This hook imports
+       it at nearly the same point, before Directory.Build.targets. -->
+  <PropertyGroup Condition="'$(UseSplicerSdkFromSource)' == 'true'">
+    <CustomBeforeMicrosoftCommonTargets>$(MSBuildThisFileDirectory)../src/Splicer.Sdk/Sdk/Splicer.Plugin.targets</CustomBeforeMicrosoftCommonTargets>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(UseSplicerSdkFromSource)' == 'true'">
     <!-- Splicer.Abstractions comes from the project reference below instead of the package -->
     <SplicerReferenceAbstractions>false</SplicerReferenceAbstractions>

@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+
 namespace Splicer;
 
 /// <summary>
@@ -13,9 +16,30 @@ internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolv
     /// <summary>Gets all current implementations of <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The extension point.</typeparam>
     /// <returns>A snapshot of the implementations.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<T> GetAll<T>()
         where T : class
         => resolve(typeof(T)).Cast<T>().ToList();
+
+    /// <summary>Creates a view for the host. The extension point must not come from a plug-in.</summary>
+    /// <typeparam name="T">The extension point.</typeparam>
+    /// <returns>The view.</returns>
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="T"/> comes from a plug-in's load context: the host's view would keep that
+    /// plug-in's contract in memory after it is unloaded.
+    /// </exception>
+    public IExtensions<T> CreateForHost<T>()
+        where T : class
+    {
+        if (AssemblyLoadContext.GetLoadContext(typeof(T).Assembly)?.IsCollectible == true)
+        {
+            throw new ArgumentException(
+                $"{typeof(T).FullName} comes from a plug-in. The host can only watch extension points from shared assemblies.",
+                nameof(T));
+        }
+
+        return new ExtensionSet<T>(this);
+    }
 
     /// <summary>Starts sending notifications to a subscriber.</summary>
     /// <param name="subscriber">The subscriber.</param>

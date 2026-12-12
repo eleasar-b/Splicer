@@ -11,6 +11,12 @@ namespace Splicer.AspNetCore;
 /// resolved from the host: the host's container would cache them and keep the plug-in in memory.
 /// The plug-in's container builds them instead if the host exposes the open generic (see
 /// <c>SplicerOptions.ExposeHostService</c>).
+/// <para>
+/// ASP.NET Core's own services, and options of ASP.NET Core types such as <c>IOptions&lt;JsonOptions&gt;</c>,
+/// come from the host first: a plug-in that calls <c>AddOptions</c> would otherwise hide the
+/// application's settings with defaults. <c>IServiceScopeFactory</c> stays the plug-in's, so that
+/// scopes created during the request can resolve the plug-in's services.
+/// </para>
 /// </remarks>
 /// <param name="plugin">The request's scope of the plug-in's provider.</param>
 /// <param name="host">The host's request services.</param>
@@ -29,20 +35,15 @@ internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceP
             return this;
         }
 
-        var service = TryPlugin(() => plugin.GetService(serviceType));
-        return (service is null || IsEmptySequence(service)) && !CollectibleTypes.Involves(serviceType)
-            ? host.GetService(serviceType) ?? service
-            : service;
+        return Resolve(serviceType, () => plugin.GetService(serviceType), () => host.GetService(serviceType));
     }
 
     /// <inheritdoc />
     public object? GetKeyedService(Type serviceType, object? serviceKey)
-    {
-        var service = TryPlugin(() => (plugin as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey));
-        return (service is null || IsEmptySequence(service)) && !CollectibleTypes.Involves(serviceType)
-            ? (host as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey) ?? service
-            : service;
-    }
+        => Resolve(
+            serviceType,
+            () => (plugin as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey),
+            () => (host as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey));
 
     /// <inheritdoc />
     public object GetRequiredKeyedService(Type serviceType, object? serviceKey)
@@ -61,6 +62,39 @@ internal sealed class FallbackServiceProvider(IServiceProvider plugin, IServiceP
         => (TryPlugin(() => plugin.GetService(typeof(IServiceProviderIsKeyedService))) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true
            || (!CollectibleTypes.Involves(serviceType)
                && (host.GetService(typeof(IServiceProviderIsKeyedService)) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true);
+
+    private static object? Resolve(Type serviceType, Func<object?> fromPlugin, Func<object?> fromHost)
+    {
+        if (CollectibleTypes.Involves(serviceType))
+        {
+            return TryPlugin(fromPlugin);
+        }
+
+        Func<object?> pluginFirst = () => TryPlugin(fromPlugin);
+        var hostFirst = IsFrameworkService(serviceType);
+        var service = hostFirst ? fromHost() : pluginFirst();
+        return service is null || IsEmptySequence(service)
+            ? (hostFirst ? pluginFirst() : fromHost()) ?? service
+            : service;
+    }
+
+    /// <summary>True for ASP.NET Core services and for options or sequences of ASP.NET Core types.</summary>
+    private static bool IsFrameworkService(Type serviceType)
+    {
+        if (serviceType == typeof(IServiceScopeFactory))
+        {
+            return false;
+        }
+
+        if (serviceType.IsConstructedGenericType
+            && (serviceType.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+                || serviceType.GetGenericTypeDefinition().Namespace == "Microsoft.Extensions.Options"))
+        {
+            return serviceType.GenericTypeArguments.All(IsFrameworkService);
+        }
+
+        return serviceType.Assembly.GetName().Name?.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal) == true;
+    }
 
     /// <summary>
     /// Resolves from the plug-in. If the plug-in was unloaded while the request was still running

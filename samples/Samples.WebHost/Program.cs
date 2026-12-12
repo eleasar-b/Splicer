@@ -1,6 +1,6 @@
 // A web API that plug-ins extend at run time.
 //
-//   dotnet run --project samples/Samples.WebHost
+//   dotnet run --project samples/Samples.WebHost   (Development environment: maps the /plugins endpoints)
 //   curl localhost:5000/todos                      -> [] (appsettings.json loads TodoApi at start)
 //   curl -X DELETE localhost:5000/plugins/TodoApi  -> unloads it and reports whether it left memory
 //   curl localhost:5000/todos                      -> 404
@@ -19,36 +19,54 @@ var plugins = app.Services.GetRequiredService<PluginHost>();
 
 app.MapPluginControllers();
 
-var admin = app.MapGroup("/plugins");
-admin.MapGet("/", () => plugins.Plugins.Select(p => p.Id));
-admin.MapPost("/{name}", (string name) =>
+// Demo only: these endpoints have no authentication and are mapped in the Development environment
+// only. A real application must protect them like any other administrative API.
+if (app.Environment.IsDevelopment())
 {
-    var folder = Path.Combine(pluginDirectory, name);
-    if (!Directory.Exists(folder))
+    var admin = app.MapGroup("/plugins");
+    admin.MapGet("/", () => plugins.Plugins.Select(p => p.Id));
+    admin.MapPost("/{name}", (string name) =>
     {
-        return Results.NotFound($"No plug-in folder '{folder}'.");
-    }
+        // Only a plain folder name: no path separators or "..", so the folder stays below the plug-in directory.
+        if (name != Path.GetFileName(name) || name is "." or "..")
+        {
+            return Results.BadRequest("Invalid plug-in name.");
+        }
 
-    if (plugins.IsLoaded(name))
+        var folder = Path.Combine(pluginDirectory, name);
+        if (!Directory.Exists(folder))
+        {
+            return Results.NotFound($"No plug-in folder '{folder}'.");
+        }
+
+        try
+        {
+            return Results.Ok($"Loaded {plugins.Load(folder).Id}.");
+        }
+        catch (PluginException ex)
+        {
+            // Also covers a concurrent request that loaded the plug-in first.
+            return Results.Conflict(ex.Message);
+        }
+    });
+    admin.MapDelete("/{id}", async (string id) =>
     {
-        return Results.Conflict($"Plug-in '{name}' is already loaded.");
-    }
+        UnloadResult result;
+        try
+        {
+            result = plugins.Unload(id);
+        }
+        catch (PluginException ex)
+        {
+            return Results.NotFound(ex.Message);
+        }
 
-    var plugin = plugins.Load(folder);
-    return Results.Ok($"Loaded {plugin.Id}.");
-});
-admin.MapDelete("/{id}", (string id) =>
-{
-    if (!plugins.IsLoaded(id))
-    {
-        return Results.NotFound($"Plug-in '{id}' is not loaded.");
-    }
-
-    var result = plugins.Unload(id);
-    return result.WaitForCollection()
-        ? Results.Ok($"Unloaded {string.Join(", ", result.UnloadedPlugins)}; the assemblies are gone from memory.")
-        : Results.Ok(string.Join(Environment.NewLine, result.DiagnoseLeaks()));
-});
+        // Waiting for the garbage collector blocks a thread, so it runs on the thread pool.
+        return await Task.Run(() => result.WaitForCollection())
+            ? Results.Ok($"Unloaded {string.Join(", ", result.UnloadedPlugins)}; the assemblies are gone from memory.")
+            : Results.Ok(string.Join(Environment.NewLine, result.DiagnoseLeaks()));
+    });
+}
 
 if (builder.Configuration["LoadPlugins"] is { } initial)
 {

@@ -22,7 +22,7 @@ internal static class PluginActivator
     private static IPlugin CreateEntryPoint(Assembly assembly)
     {
         var candidates = assembly.GetExportedTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IPlugin).IsAssignableFrom(t))
+            .Where(t => t is { IsClass: true, IsAbstract: false, IsNested: false } && typeof(IPlugin).IsAssignableFrom(t))
             .ToList();
 
         var entryType = candidates.Count switch

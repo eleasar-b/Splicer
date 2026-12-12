@@ -32,13 +32,25 @@ internal sealed class PluginEndpointConventions : IEndpointConventionBuilder
         }
     }
 
-    /// <summary>Applies all conventions to one endpoint, of a plug-in controller.</summary>
+    /// <summary>Applies the ordinary conventions to one endpoint, of a plug-in controller.</summary>
     /// <param name="builder">The endpoint's builder.</param>
     public void Apply(EndpointBuilder builder)
     {
         lock (_gate)
         {
             _conventions.ForEach(c => c(builder));
+        }
+    }
+
+    /// <summary>
+    /// Applies the "finally" conventions to one endpoint, of a plug-in controller. Runs as a finally
+    /// convention of MVC's endpoints, after all ordinary conventions.
+    /// </summary>
+    /// <param name="builder">The endpoint's builder.</param>
+    public void ApplyFinally(EndpointBuilder builder)
+    {
+        lock (_gate)
+        {
             _finallyConventions.ForEach(c => c(builder));
         }
     }

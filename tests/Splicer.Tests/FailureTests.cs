@@ -1,0 +1,167 @@
+using Samples.HostContracts;
+
+namespace Splicer.Tests;
+
+/// <summary>Tests that failing plug-ins and failing handlers leave the host in a clean state.</summary>
+[Collection(SerialTests.Name)]
+public sealed class FailureTests : IDisposable
+{
+    /// <summary>Initializes a new instance with all faults off.</summary>
+    public FailureTests() => FaultSwitches.Reset();
+
+    /// <inheritdoc />
+    public void Dispose() => FaultSwitches.Reset();
+
+    /// <summary>An entry class that implements IPlugin through a base class is found.</summary>
+    [Fact]
+    public void Entry_class_with_a_base_class_is_found()
+    {
+        using var sandbox = new PluginSandbox("Faulty");
+        using var host = TestHost.Create();
+
+        Assert.Equal("Faulty", host.Load(sandbox["Faulty"]).Id);
+        Assert.False(host.Plugins[0].IsContractPackage);
+    }
+
+    /// <summary>Stop errors are detached copies: holding the result does not keep the plug-in alive.</summary>
+    [Fact]
+    public void Stop_errors_do_not_keep_the_plugin_in_memory()
+    {
+        using var sandbox = new PluginSandbox("Faulty");
+        using var host = TestHost.Create();
+        host.Load(sandbox["Faulty"]);
+        FaultSwitches.ThrowOnStopping = true;
+
+        var result = host.Unload("Faulty");
+
+        var error = Assert.Single(result.StopErrors);
+        Assert.Equal("Faulty", error.PluginId);
+        Assert.Equal(typeof(InvalidOperationException).FullName, error.ExceptionType);
+        Assert.Equal("Faulty failed to stop.", error.Message);
+        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+    }
+
+    /// <summary>Services that only implement IAsyncDisposable are disposed without errors.</summary>
+    [Fact]
+    public void Async_only_services_are_disposed()
+    {
+        using var sandbox = new PluginSandbox("Faulty");
+        using var host = TestHost.Create();
+        host.Load(sandbox["Faulty"]);
+        var before = HostEvents.DisposedServices;
+
+        var result = host.Unload("Faulty");
+
+        Assert.Empty(result.StopErrors);
+        Assert.Equal(before + 1, HostEvents.DisposedServices);
+        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+    }
+
+    /// <summary>A plug-in whose OnStarted throws is stopped, rolled back and collected.</summary>
+    [Fact]
+    public void Failed_start_is_rolled_back_and_collected()
+    {
+        using var sandbox = new PluginSandbox("Faulty");
+        using var host = TestHost.Create();
+        FaultSwitches.ThrowOnStarted = true;
+
+        var ex = Assert.Throws<PluginException>(() => host.Load(sandbox["Faulty"]));
+
+        Assert.Contains("Faulty failed to start.", ex.Message, StringComparison.Ordinal);
+        Assert.Null(ex.InnerException);
+        Assert.False(host.IsLoaded("Faulty"));
+        Assert.Equal(1, FaultSwitches.Stopped);
+        Assert.True(TestHost.CollectUntil(() => !TestHost.IsAssemblyLoaded("Faulty")), "The failed plug-in is still in memory.");
+    }
+
+    /// <summary>A plug-in that fails to start does not keep unrelated plug-ins from loading.</summary>
+    [Fact]
+    public void Failed_start_skips_only_the_failed_plugin()
+    {
+        using var sandbox = new PluginSandbox("Greeter", "Shouter", "Faulty");
+        using var host = TestHost.Create();
+        FaultSwitches.ThrowOnStarted = true;
+
+        var ex = Assert.Throws<PluginException>(() => host.LoadAll(sandbox.Root));
+
+        Assert.Equal(["Greeter", "Shouter"], ex.Loaded.Select(p => p.Id).Order());
+        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Id).Order());
+        Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
+    }
+
+    /// <summary>When the new generation fails to start, the caller still gets the old one's unload result.</summary>
+    [Fact]
+    public void Failed_reload_returns_the_old_generation()
+    {
+        using var sandbox = new PluginSandbox("Faulty");
+        using var host = TestHost.Create();
+        host.Load(sandbox["Faulty"]);
+        FaultSwitches.ThrowOnStarted = true;
+
+        var ex = Assert.Throws<PluginException>(() => host.Reload("Faulty"));
+
+        Assert.NotNull(ex.Unloaded);
+        Assert.Equal(["Faulty"], ex.Unloaded.UnloadedPlugins);
+        Assert.False(host.IsLoaded("Faulty"));
+        Assert.True(ex.Unloaded.WaitForCollection(TestHost.CollectionTimeout));
+    }
+
+    /// <summary>A host event handler that throws neither stops an unload halfway nor keeps a plug-in alive.</summary>
+    [Fact]
+    public void Throwing_unload_handler_does_not_stop_the_unload()
+    {
+        using var sandbox = new PluginSandbox("Greeter", "Shouter");
+        using var host = TestHost.Create();
+        host.LoadAll(sandbox.Root);
+        host.PluginUnloading += (_, _) => throw new InvalidOperationException("handler failed");
+
+        var result = host.Unload("Greeter");
+
+        Assert.Empty(host.Plugins);
+        Assert.Equal(["Shouter", "Greeter"], result.StopErrors.Select(e => e.PluginId));
+        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+    }
+
+    /// <summary>A PluginLoaded handler that throws does not abort the rest of the load plan.</summary>
+    [Fact]
+    public void Throwing_load_handler_does_not_stop_loading()
+    {
+        using var sandbox = new PluginSandbox("Greeter", "Shouter");
+        using var host = TestHost.Create();
+        host.PluginLoaded += (_, _) => throw new InvalidOperationException("handler failed");
+
+        host.LoadAll(sandbox.Root);
+
+        Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
+    }
+
+    /// <summary>A folder with an id that is already loaded from another folder is rejected, not skipped.</summary>
+    [Fact]
+    public void Same_id_from_another_folder_is_rejected()
+    {
+        using var first = new PluginSandbox("Greeter");
+        using var second = new PluginSandbox("Greeter");
+        using var host = TestHost.Create();
+        host.Load(first["Greeter"]);
+
+        var ex = Assert.Throws<PluginException>(() => host.LoadAll(second.Root));
+
+        Assert.Contains("already loaded from", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(first["Greeter"], host.Plugins.Single().Directory);
+        Assert.Empty(host.LoadAll(first.Root)); // the same folder again is not an error
+    }
+
+    /// <summary>A disposed host has unloaded its plug-ins and refuses to load more.</summary>
+    [Fact]
+    public void Disposed_host_refuses_to_load()
+    {
+        using var sandbox = new PluginSandbox("Greeter");
+        var host = TestHost.Create();
+        host.Load(sandbox["Greeter"]);
+
+        host.Dispose();
+
+        Assert.Empty(host.Plugins);
+        Assert.Throws<ObjectDisposedException>(() => host.Load(sandbox["Greeter"]));
+    }
+}

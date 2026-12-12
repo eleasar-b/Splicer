@@ -1,0 +1,22 @@
+using Microsoft.Extensions.Hosting;
+
+namespace Splicer.AspNetCore;
+
+/// <summary>
+/// Unloads all plug-ins when the application stops, before the container disposes the host's
+/// singletons. Otherwise a singleton that a plug-in still uses in <see cref="IPlugin.OnStopping"/>,
+/// such as the logger factory, may already be disposed.
+/// </summary>
+/// <param name="host">The plug-in host.</param>
+internal sealed class PluginHostShutdown(PluginHost host) : IHostedService
+{
+    /// <inheritdoc />
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        host.Dispose();
+        return Task.CompletedTask;
+    }
+}

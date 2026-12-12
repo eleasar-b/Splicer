@@ -9,7 +9,11 @@
       SplicerReferenceAbstractions true (default): reference EByte.Splicer.Abstractions at compile
                                    time only. The host provides it at run time.
       SplicerDeployDirectory       If set, the build output is copied to
-                                   $(SplicerDeployDirectory)/$(SplicerDeployFolderName)/.
+                                   $(SplicerDeployDirectory)/$(SplicerDeployFolderName)/. A project
+                                   with several target frameworks deploys each one to
+                                   $(SplicerDeployDirectory)/<framework>/$(SplicerDeployFolderName)/.
+                                   Files are copied over the folder; files that no longer exist in
+                                   the build output are not deleted there.
       SplicerDeployFolderName      The plug-in folder name; defaults to the assembly name, which is
                                    what Splicer expects for the main assembly.
 
@@ -17,7 +21,11 @@
       SplicerShared="true"         On a ProjectReference or PackageReference whose assemblies come
                                    from the host or from another plug-in at run time (host
                                    contracts, other plug-ins' contracts). The reference is used for
-                                   compiling only; its files are not copied into the plug-in folder.
+                                   compiling only; its files, and those of its own dependencies,
+                                   are not copied into the plug-in folder.
+
+    This file is imported right after the project file. Set these properties and item metadata in
+    the project file or in Directory.Build.props; Directory.Build.targets is imported too late.
   -->
   <PropertyGroup>
     <SplicerProjectKind Condition="'$(SplicerProjectKind)' == ''">Plugin</SplicerProjectKind>
@@ -25,8 +33,12 @@
     <SplicerReferenceAbstractions Condition="'$(SplicerReferenceAbstractions)' == ''">true</SplicerReferenceAbstractions>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(SplicerReferenceAbstractions)' == 'true' and '$(SplicerVersion)' != ''">
+  <!-- With central package management the version must be given as VersionOverride (NU1008) -->
+  <ItemGroup Condition="'$(SplicerReferenceAbstractions)' == 'true' and '$(SplicerVersion)' != '' and '$(ManagePackageVersionsCentrally)' != 'true'">
     <PackageReference Include="EByte.Splicer.Abstractions" Version="$(SplicerVersion)" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SplicerReferenceAbstractions)' == 'true' and '$(SplicerVersion)' != '' and '$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Include="EByte.Splicer.Abstractions" VersionOverride="$(SplicerVersion)" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SplicerProjectKind)' == 'Contract'">
@@ -34,7 +46,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Update="@(ProjectReference->WithMetadataValue('SplicerShared', 'true'))" Private="false" />
+    <!-- ExcludeAssets="runtime" also keeps the shared project's own package and project dependencies out -->
+    <ProjectReference Update="@(ProjectReference->WithMetadataValue('SplicerShared', 'true'))" Private="false" ExcludeAssets="runtime" />
     <SplicerSharedPackage Include="@(PackageReference->WithMetadataValue('SplicerShared', 'true'))" />
   </ItemGroup>
 
@@ -42,6 +55,9 @@
     <Error Condition="'$(SplicerProjectKind)' != 'Plugin' and '$(SplicerProjectKind)' != 'Contract'"
            Code="SPLICER001"
            Text="SplicerProjectKind must be 'Plugin' or 'Contract', not '$(SplicerProjectKind)'." />
+    <Error Condition="'$(SplicerReferenceAbstractions)' == 'true' and '$(SplicerVersion)' == ''"
+           Code="SPLICER002"
+           Text="SplicerVersion is empty, so EByte.Splicer.Abstractions cannot be referenced. Use the SDK with a version (Sdk=&quot;EByte.Splicer.Sdk/1.2.3&quot;), set SplicerVersion, or set SplicerReferenceAbstractions to false and reference Splicer.Abstractions yourself." />
   </Target>
 
   <!-- Drops the run-time files of shared packages before they are copied to the output folder -->
@@ -55,14 +71,19 @@
     </ItemGroup>
   </Target>
 
-  <!-- Copies the plug-in folder to the host's plug-in directory -->
-  <Target Name="SplicerDeploy" AfterTargets="Build" Condition="'$(SplicerDeployDirectory)' != ''">
+  <!-- Copies the plug-in folder to the host's plug-in directory. Runs in each inner build of a
+       multi-targeted project, never in the outer one, which would copy every framework's folder. -->
+  <Target Name="SplicerDeploy" AfterTargets="Build" Condition="'$(SplicerDeployDirectory)' != '' and '$(IsCrossTargetingBuild)' != 'true'">
     <PropertyGroup>
       <SplicerDeployFolderName Condition="'$(SplicerDeployFolderName)' == ''">$(TargetName)</SplicerDeployFolderName>
-      <_SplicerDeployPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(SplicerDeployDirectory)', '$(SplicerDeployFolderName)'))</_SplicerDeployPath>
+      <_SplicerDeployRoot>$(SplicerDeployDirectory)</_SplicerDeployRoot>
+      <_SplicerDeployRoot Condition="$(TargetFrameworks.Contains(';'))">$([MSBuild]::NormalizeDirectory('$(SplicerDeployDirectory)', '$(TargetFramework)'))</_SplicerDeployRoot>
+      <_SplicerDeployPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(_SplicerDeployRoot)', '$(SplicerDeployFolderName)'))</_SplicerDeployPath>
+      <_SplicerPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_SplicerPublishDir>
     </PropertyGroup>
     <ItemGroup>
-      <_SplicerDeployFile Include="$(OutDir)**/*" />
+      <!-- IncrementalClean keeps the output folder free of stale files; a publish folder inside it is skipped -->
+      <_SplicerDeployFile Include="$(OutDir)**/*" Exclude="$(_SplicerPublishDir)**" />
     </ItemGroup>
     <Copy SourceFiles="@(_SplicerDeployFile)"
           DestinationFiles="@(_SplicerDeployFile->'$(_SplicerDeployPath)%(RecursiveDir)%(Filename)%(Extension)')"

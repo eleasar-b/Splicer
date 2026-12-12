@@ -12,7 +12,7 @@ namespace Splicer.AspNetCore;
 /// <remarks>
 /// The caches are private fields of MVC's services, so this uses reflection. Each one is cleared
 /// completely and rebuilt on demand. If a future MVC version renames a field, this does nothing for
-/// it, and the integration tests show the leak.
+/// it; <see cref="MissingTargets"/> reports that, and the integration tests show the leak.
 /// </remarks>
 /// <param name="hostServices">The application's service provider.</param>
 internal sealed class MvcCaches(IServiceProvider hostServices)
@@ -45,6 +45,14 @@ internal sealed class MvcCaches(IServiceProvider hostServices)
             }
         }
     }
+
+    /// <summary>Lists the caches that cannot be found, e.g. because a new MVC version renamed a field.</summary>
+    /// <returns>One entry per missing cache, such as <c>IModelBinderFactory._cache</c>.</returns>
+    public IEnumerable<string> MissingTargets()
+        => s_caches
+            .SelectMany(c => c.Paths.Select(path => (c.Service, Path: path)))
+            .Where(c => hostServices.GetService(c.Service) is not { } service || Follow(service, c.Path) is not IDictionary)
+            .Select(c => $"{c.Service.Name}.{c.Path}");
 
     /// <summary>Follows a dotted path of private fields, e.g. <c>_validatorCache._cacheEntries</c>.</summary>
     private static object? Follow(object start, string path)
