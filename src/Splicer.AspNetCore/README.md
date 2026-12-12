@@ -1,13 +1,15 @@
 # EByte.Splicer.AspNetCore
 
 ASP.NET Core integration for [Splicer](https://github.com/eleasar-b/splicer): plug-ins add
-ordinary MVC controllers to a running application, and unloading a plug-in removes them again.
+ordinary MVC controllers and web frontends to a running application, and unloading a plug-in
+removes them again.
 
 ```csharp
 builder.Services.AddSplicer().AddPluginControllers();
 
 var app = builder.Build();
-app.MapPluginControllers();
+app.MapPluginControllers();   // routes below /api/{key}/
+app.MapPluginStaticFiles();   // wwwroot at /apps/{key}/
 app.Services.GetRequiredService<PluginHost>().LoadAll("plugins");
 app.Run();
 ```

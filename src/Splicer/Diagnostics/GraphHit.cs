@@ -3,7 +3,7 @@ namespace Splicer.Diagnostics;
 /// <summary>A reference chain from a root to an object of the unloaded plug-in. Holds only text.</summary>
 /// <param name="Root">The root's description.</param>
 /// <param name="Kind">The root's kind.</param>
-/// <param name="PluginId">The live plug-in the root belongs to, if any.</param>
+/// <param name="PluginKey">The live plug-in the root belongs to, if any.</param>
 /// <param name="Path">The chain of fields from the root to the plug-in object.</param>
 /// <param name="Target">What was found, e.g. a type name or a delegate handler.</param>
 /// <param name="EventName">The event that holds the handler, if the chain ends in an event.</param>
@@ -11,7 +11,7 @@ namespace Splicer.Diagnostics;
 internal sealed record GraphHit(
     string Root,
     LeakKind Kind,
-    string? PluginId,
+    string? PluginKey,
     string Path,
     string Target,
     string? EventName,

@@ -82,7 +82,7 @@ public sealed class ServiceLifetimeTests
         OrderedPhrase.Events.Clear();
         var provider = TestHost.CreateProvider(s => s.AddSingleton<IGreetingPhrase, OrderedPhrase>());
         var host = provider.GetRequiredService<PluginHost>();
-        host.PluginUnloaded += (_, e) => OrderedPhrase.Events.Add("unloaded " + e.Plugin.Id);
+        host.PluginUnloaded += (_, e) => OrderedPhrase.Events.Add("unloaded " + e.Plugin.Key);
         host.Load(sandbox["Greeter"]);
 
         provider.Dispose();

@@ -15,7 +15,7 @@ other directly through interfaces, without RPC.
 | `EByte.Splicer` | hosts | `PluginHost`, `AddSplicer`, `PluginWatcher`, leak diagnostics |
 | `EByte.Splicer.Abstractions` | hosts and plug-ins | `IPlugin`, `IExtensions<T>`, attributes (comes with both of the others) |
 | `EByte.Splicer.Sdk` | plug-in projects | MSBuild project SDK that removes the plug-in boilerplate |
-| `EByte.Splicer.AspNetCore` | ASP.NET Core hosts | `AddPluginControllers`, `MapPluginControllers`: plug-ins add MVC controllers |
+| `EByte.Splicer.AspNetCore` | ASP.NET Core hosts | `AddPluginControllers`, `MapPluginControllers`, `MapPluginStaticFiles`: plug-ins add MVC controllers and web frontends |
 
 The host references the library:
 
@@ -48,7 +48,20 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
 - Each plug-in lives in its own folder. **No configuration file**: Splicer reads everything it
   needs from the assemblies' metadata, without loading them.
   - The main assembly is `<FolderName>.dll` (or the only DLL with a public `IPlugin` class).
-  - The id is the assembly name, unless `[assembly: SplicerPlugin("...")]` overrides it.
+  - Every plug-in identifies itself with an assembly attribute:
+    ```csharp
+    [assembly: SplicerPlugin("3f6c1a2e-8d4b-4f0a-9c3e-5b7d2e1f0a9c", "EByte.Postgres",
+        DisplayName = "PostgreSQL", Icon = "icon.svg", FrontendEntry = "index.js")]
+    ```
+    The **id** (a GUID) is the plug-in's identity and never changes; attach persisted data,
+    permissions and licenses to it. The **key** is its address and namespace: you unload and
+    reload a plug-in by key, and the ASP.NET Core integration puts its routes and files below it.
+    A plug-in may change its key in a later version, and a different plug-in that reuses a known
+    key is recognized by its id. Keys are dot-separated segments of ASCII letters and digits, each
+    starting with a letter (at most 64 characters), compared case-insensitively. Loading a plug-in
+    whose id or key is already in use fails. `DisplayName`, `Version` (default: the assembly's
+    informational version), `Icon` and `FrontendEntry` (paths inside `wwwroot`) are optional; all of
+    it is on `PluginDescriptor`. A contract package needs no attribute: its key is its folder name.
 - **Shared assemblies** (`Splicer.Abstractions`, Microsoft DI and any the host names) come from
   the default context.
 - **Contracts:** an assembly with interfaces for other plug-ins is marked with
@@ -56,7 +69,8 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
 - **Dependencies are inferred:** a plug-in that references a contract assembly (with
   `SplicerShared="true"`, so it does not ship a copy) depends on the plug-in that exports it. It gets
   exactly that assembly instance, so the interface types are identical and calls are plain .NET
-  calls. Two plug-ins shipping the same contract are rejected.
+  calls. Two plug-ins shipping the same contract are rejected. Dependencies are matched by contract
+  assembly, never by id or key, so a plug-in that changes its key does not break its dependents.
 - **Contract versions are checked on load:** a plug-in built against `Contracts 1.3` loads if the
   exporter provides `1.3` or a later `1.x`; a different major version or a lower version is
   rejected with a clear error instead of a `MissingMethodException` later.
@@ -84,7 +98,7 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
       .SharedAssemblies.Add("MyApp.Contracts"));
 
   var host = provider.GetRequiredService<PluginHost>();
-  host.PluginLoaded += (_, e) => Console.WriteLine($"Loaded {e.Plugin.Id}");
+  host.PluginLoaded += (_, e) => Console.WriteLine($"Loaded {e.Plugin.Key}");
   host.LoadAll("plugins");
   var commands = host.GetServices<ICommand>();
   ```
@@ -127,15 +141,18 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
 ## ASP.NET Core
 
 Plug-ins can extend a running web API with ordinary attribute-routed controllers
-(`[ApiController]`, `[Route("todos")]`, `ControllerBase`); the host adds them with two lines:
+(`[ApiController]`, `[Route("todos")]`, `ControllerBase`) and ship a web frontend in `wwwroot`;
+the host adds them with three lines:
 
 ```csharp
 builder.Services.AddSplicer().AddPluginControllers();
 // ...
-app.MapPluginControllers();
+app.MapPluginControllers();   // /api/{key}/todos
+app.MapPluginStaticFiles();   // /apps/{key}/index.js
 ```
 
-The controllers' actions appear when the plug-in is loaded. Each request runs in a scope of the plug-in's own
+Each plug-in's routes and files live below its key in lower case (`/api/ebyte.postgres/...`), so
+plug-ins cannot collide with each other or with the host. The controllers' actions appear when the plug-in is loaded. Each request runs in a scope of the plug-in's own
 container, with host services as a fallback. Unloading removes the actions (new requests get
 404), waits for in-flight requests and clears the framework caches that would otherwise keep the
 plug-in in memory. Details: [docs/aspnetcore.md](docs/aspnetcore.md). Try it with
@@ -153,8 +170,8 @@ full trust inside the host process. Only load plug-ins you trust.
 | `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `IExtensions<T>`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
 | `src/Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer`, load context, metadata inspection, leak diagnostics (`Splicer.Diagnostics`) |
 | `src/Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
-| `src/Splicer.AspNetCore` | Plug-in controllers for ASP.NET Core: application parts added and removed at run time, per-request scopes, drain on unload, cache cleanup |
-| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` and `SlowApi` (controller plug-ins) with the web host `Samples.WebHost` |
+| `src/Splicer.AspNetCore` | Plug-in controllers and static files for ASP.NET Core: application parts added and removed at run time, route prefix per plug-in, per-request scopes, drain on unload, cache cleanup |
+| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` (controller plug-in with a frontend in `wwwroot`) and `SlowApi` (slow controller) with the web host `Samples.WebHost` |
 | `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
 | `tests/Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
 | `tests/PackageSmoke` | End-to-end test of the packed NuGet packages: plug-ins built with the SDK, loaded and unloaded by a host |

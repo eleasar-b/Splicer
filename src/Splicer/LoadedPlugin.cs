@@ -23,8 +23,8 @@ internal sealed record LoadedPlugin(
     /// <summary>Gets the service types the plug-in registered itself.</summary>
     public IReadOnlySet<Type> OwnServiceTypes { get; } = OwnDescriptors.Select(d => d.ServiceType).ToHashSet();
 
-    /// <summary>Gets the plug-in's id.</summary>
-    public string Id => Descriptor.Id;
+    /// <summary>Gets the plug-in's key.</summary>
+    public string Key => Descriptor.Key;
 
     /// <summary>
     /// Resolves only the implementations the plug-in registered itself, not the forwarded ones of its

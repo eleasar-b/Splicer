@@ -2,6 +2,8 @@ using Greeter.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Splicer;
 
+[assembly: SplicerPlugin("0d0d51db-cb14-4d06-a7ff-4341db1bb26f", "Greeter")]
+
 namespace Greeter;
 
 /// <summary>Provides <see cref="IGreeter"/> to other plug-ins.</summary>

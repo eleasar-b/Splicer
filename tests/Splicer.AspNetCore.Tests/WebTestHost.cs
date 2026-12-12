@@ -47,6 +47,7 @@ internal sealed class WebTestHost : IAsyncDisposable
         beforeMap?.Invoke(app.Services.GetRequiredService<PluginHost>());
         var conventions = app.MapPluginControllers();
         configureEndpoints?.Invoke(conventions);
+        app.MapPluginStaticFiles();
         app.MapGet("/host", () => "host");
         await app.StartAsync();
         return new WebTestHost(app);

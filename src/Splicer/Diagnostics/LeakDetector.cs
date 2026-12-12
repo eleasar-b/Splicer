@@ -24,12 +24,12 @@ internal sealed class LeakDetector(
     private const int MaxCauses = 10;
 
     /// <summary>Searches for the references that keep a load context alive.</summary>
-    /// <param name="pluginId">The plug-in id.</param>
+    /// <param name="pluginKey">The plug-in key.</param>
     /// <param name="context">A weak reference to the plug-in's load context.</param>
     /// <returns>The report, or null if the load context has been collected in the meantime.</returns>
     // NoInlining: the strong reference to the load context must not outlive this call.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public LeakReport? Diagnose(string pluginId, WeakReference context)
+    public LeakReport? Diagnose(string pluginKey, WeakReference context)
     {
         if (context.Target is not AssemblyLoadContext target)
         {
@@ -48,7 +48,7 @@ internal sealed class LeakDetector(
         }
 
         var distinct = causes.DistinctBy(c => c.Description).Take(MaxCauses).ToList();
-        return new LeakReport(pluginId, distinct, IsComplete: !walker.BudgetExceeded);
+        return new LeakReport(pluginKey, distinct, IsComplete: !walker.BudgetExceeded);
     }
 
     private IEnumerable<GraphRoot> Roots()
@@ -86,7 +86,7 @@ internal sealed class LeakDetector(
         {
             LeakKind.ThreadPoolWorkItem => $"A queued work item or task still references {hit.Target}. Cancel it in IPlugin.OnStopping.",
             LeakKind.HostService => $"A host service still references {hit.Target}.",
-            LeakKind.OtherPlugin => $"The loaded plug-in '{hit.PluginId}' still references {hit.Target}. " +
+            LeakKind.OtherPlugin => $"The loaded plug-in '{hit.PluginKey}' still references {hit.Target}. " +
                                     "It should drop such references when IExtensions<T>.Changed reports Removed.",
             LeakKind.Splicer => $"Splicer itself still references {hit.Target}. This is a bug in Splicer.",
             _ => $"The {hit.Root} still references {hit.Target}.",

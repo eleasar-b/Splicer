@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 using Splicer;
 
+[assembly: SplicerPlugin("d0c8af6d-0bd4-4a18-bc8b-932807ce01a3", "LoudGreeter")]
+
 namespace LoudGreeter;
 
 /// <summary>

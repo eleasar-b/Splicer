@@ -3,15 +3,15 @@ using System.Text;
 namespace Splicer.Diagnostics;
 
 /// <summary>Explains why an unloaded plug-in is still in memory.</summary>
-/// <param name="PluginId">The plug-in id.</param>
+/// <param name="PluginKey">The plug-in key.</param>
 /// <param name="Causes">The reference chains found. Empty if none was found.</param>
 /// <param name="IsComplete">False if the search stopped early because the object graph was too large.</param>
-public sealed record LeakReport(string PluginId, IReadOnlyList<LeakCause> Causes, bool IsComplete)
+public sealed record LeakReport(string PluginKey, IReadOnlyList<LeakCause> Causes, bool IsComplete)
 {
     /// <summary>Gets a summary of the report, or an explanation of what else can hold a plug-in if no cause was found.</summary>
     public string Summary => Causes.Count > 0
-        ? $"Plug-in '{PluginId}' is still in memory: {string.Join(" ", Causes.Select(c => c.Description))}"
-        : $"Plug-in '{PluginId}' is still in memory, but no reference was found from shared static fields, " +
+        ? $"Plug-in '{PluginKey}' is still in memory: {string.Join(" ", Causes.Select(c => c.Description))}"
+        : $"Plug-in '{PluginKey}' is still in memory, but no reference was found from shared static fields, " +
           "events, timers, the thread pool, host services or other plug-ins. It is probably held by a thread " +
           "that is still running plug-in code, a thread-static field, a ConditionalWeakTable or DependentHandle, " +
           "a static field of a closed generic type, a delegate or event handler whose delegate type the plug-in " +

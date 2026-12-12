@@ -12,6 +12,9 @@ from a normal class library still applies.
 </Project>
 ```
 
+Every plug-in identifies itself with `[assembly: SplicerPlugin("<GUID>", "<Key>")]` in its code; see
+the [README](../README.md#concept) for what the id and the key mean.
+
 To set the version once for a whole solution, leave it out of the project files and put it in
 `global.json`:
 
@@ -28,6 +31,8 @@ To set the version once for a whole solution, leave it out of the project files 
 | Shared packages | Never copies the files of `EByte.Splicer.Abstractions` and `Microsoft.Extensions.DependencyInjection.Abstractions` into the plug-in folder; Splicer always loads them from the host. |
 | Contracts | `<SplicerProjectKind>Contract</SplicerProjectKind>` adds `[assembly: SplicerContract]` and builds a plain library. |
 | Deployment | `<SplicerDeployDirectory>` copies the build output to `<dir>/<AssemblyName>/` after every build. A project with several target frameworks deploys each one to `<dir>/<framework>/<AssemblyName>/`. Files are copied over what is there; files that are no longer part of the build are not deleted from the target folder, and a `publish/` folder below the output is skipped. |
+| Web files | Copies the project's `wwwroot` folder into the build output and so into the plug-in folder, including files that an earlier build step (such as `SplicerNpmBuild`) created. The ASP.NET Core host serves them with `MapPluginStaticFiles`. |
+| Frontend build | Optional, off by default: `<SplicerNpmBuild>true</SplicerNpmBuild>` runs `npm run build` before each build (and `npm install` first if `node_modules` is missing). Let the npm build write its output to `wwwroot`. |
 | Central package management | With `ManagePackageVersionsCentrally`, the Abstractions reference uses `VersionOverride`, so no `PackageVersion` entry is needed. |
 
 ## Shared references
@@ -85,6 +90,9 @@ Set `SplicerShared`, `SplicerProjectKind` and the other properties below in the 
 | `SplicerVersion` | SDK version | Version of `EByte.Splicer.Abstractions` to reference. |
 | `SplicerDeployDirectory` | empty | Host plug-in directory to copy the plug-in into after each build. |
 | `SplicerDeployFolderName` | assembly name | Folder name below `SplicerDeployDirectory`. Splicer expects the main assembly to be named like its folder. |
+| `SplicerCopyWwwroot` | `true` | Copy `wwwroot/**` into the plug-in folder. |
+| `SplicerNpmBuild` | `false` | Run `npm run build` before each build. |
+| `SplicerNpmDirectory` | project folder | Folder with the `package.json` for `SplicerNpmBuild`. |
 
 ## Without the SDK
 
@@ -101,6 +109,7 @@ directly, and checks the project kind):
   <ItemGroup>
     <PackageReference Include="EByte.Splicer.Abstractions" Version="0.2.0" ExcludeAssets="runtime" PrivateAssets="all" />
     <ProjectReference Include="../MyApp.Contracts/MyApp.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
+    <Content Include="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
 ```

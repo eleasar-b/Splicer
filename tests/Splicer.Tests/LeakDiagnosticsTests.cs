@@ -140,7 +140,7 @@ public sealed class LeakDiagnosticsTests
         var result = host.Unload(plugin);
         Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
         var report = Assert.Single(result.DiagnoseLeaks());
-        Assert.Equal(plugin, report.PluginId);
+        Assert.Equal(plugin, report.PluginKey);
         Assert.True(report.IsComplete, report.ToString());
         return (result, report);
     }

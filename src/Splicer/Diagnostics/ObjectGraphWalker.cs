@@ -252,6 +252,6 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
 
         edges.Reverse();
         var path = new StringBuilder(root.Description).AppendJoin("", edges).Append(" -> ").Append(target).ToString();
-        return new GraphHit(root.Description, root.Kind, root.PluginId, path, target, eventName, viaTimer);
+        return new GraphHit(root.Description, root.Kind, root.PluginKey, path, target, eventName, viaTimer);
     }
 }

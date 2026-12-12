@@ -46,8 +46,8 @@ public sealed class LoadingTests
 
         var loaded = host.LoadAll(sandbox.Root);
 
-        Assert.Equal(["Greeter", "Shouter"], loaded.Select(p => p.Id));
-        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Id));
+        Assert.Equal(["Greeter", "Shouter"], loaded.Select(p => p.Key));
+        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Key));
     }
 
     /// <summary>Loading a plug-in whose dependency is not loaded fails with a clear message.</summary>
@@ -75,8 +75,8 @@ public sealed class LoadingTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string MainAssemblyLocation(PluginHost host, string pluginId)
-        => host.GetPluginServices(pluginId).GetRequiredService<PluginInfo>().Assembly!.Location;
+    private static string MainAssemblyLocation(PluginHost host, string pluginKey)
+        => host.GetPluginServices(pluginKey).GetRequiredService<PluginInfo>().Assembly!.Location;
 
     /// <summary>The host raises events when plug-ins are loaded and unloaded.</summary>
     [Fact]
@@ -85,9 +85,9 @@ public sealed class LoadingTests
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
         using var host = TestHost.Create();
         var events = new List<string>();
-        host.PluginLoaded += (_, e) => events.Add("loaded " + e.Plugin.Id);
-        host.PluginUnloading += (_, e) => events.Add("unloading " + e.Plugin.Id);
-        host.PluginUnloaded += (_, e) => events.Add("unloaded " + e.Plugin.Id);
+        host.PluginLoaded += (_, e) => events.Add("loaded " + e.Plugin.Key);
+        host.PluginUnloading += (_, e) => events.Add("unloading " + e.Plugin.Key);
+        host.PluginUnloaded += (_, e) => events.Add("unloaded " + e.Plugin.Key);
 
         host.LoadAll(sandbox.Root);
         host.Unload("Greeter");

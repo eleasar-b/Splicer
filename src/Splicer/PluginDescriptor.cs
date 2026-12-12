@@ -10,8 +10,9 @@ namespace Splicer;
 ///         with a public <see cref="IPlugin"/> implementation.</item>
 ///   <item>A folder without an <see cref="IPlugin"/> implementation but with contract assemblies is
 ///         a contract package: it only provides contracts that several plug-ins share.</item>
-///   <item>The id is the main assembly's name (the folder name for a contract package), unless the
-///         main assembly has <see cref="SplicerPluginAttribute"/>.</item>
+///   <item>The id, key and further metadata come from the main assembly's
+///         <see cref="SplicerPluginAttribute"/>, which every plug-in must have. A contract package has
+///         no id (<see cref="Guid.Empty"/>); its key is the folder name.</item>
 ///   <item>Exports are all assemblies in the folder marked with <see cref="SplicerContractAttribute"/>.</item>
 ///   <item>References are all assemblies referenced from the folder that are not in it.
 ///         The host matches them against other plug-ins' exports to find the dependencies.</item>
@@ -24,8 +25,32 @@ public sealed record PluginDescriptor
     {
     }
 
-    /// <summary>Gets the plug-in's unique id.</summary>
-    public string Id { get; internal init; } = "";
+    /// <summary>
+    /// Gets the plug-in's id, which never changes; <see cref="Guid.Empty"/> for a contract package.
+    /// No two loaded plug-ins have the same id.
+    /// </summary>
+    public Guid Id { get; internal init; }
+
+    /// <summary>
+    /// Gets the plug-in's programming key, its address and namespace; the folder name for a contract
+    /// package. No two loaded plug-ins have the same key, compared case-insensitively.
+    /// </summary>
+    public string Key { get; internal init; } = "";
+
+    /// <summary>Gets the name shown to users; defaults to the key.</summary>
+    public string DisplayName { get; internal init; } = "";
+
+    /// <summary>
+    /// Gets the plug-in's version: <see cref="SplicerPluginAttribute.Version"/>, else the main assembly's
+    /// informational version, else its assembly version. Null for a contract package.
+    /// </summary>
+    public string? Version { get; internal init; }
+
+    /// <summary>Gets the path of the plug-in's icon relative to its <c>wwwroot</c> folder, if it has one.</summary>
+    public string? Icon { get; internal init; }
+
+    /// <summary>Gets the path of the plug-in's frontend entry module relative to its <c>wwwroot</c> folder, if it has one.</summary>
+    public string? FrontendEntry { get; internal init; }
 
     /// <summary>Gets the full path of the plug-in folder.</summary>
     public string Directory { get; internal init; } = "";
@@ -86,14 +111,12 @@ public sealed record PluginDescriptor
         var contracts = assemblies.Where(a => a.IsContract).ToList();
         var main = FindMainAssembly(dir, folderName, assemblies, hasContracts: contracts.Count > 0);
         var local = assemblies.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (main?.PluginId is { } explicitId && string.IsNullOrWhiteSpace(explicitId))
-        {
-            throw new PluginException($"'{main.Path}' has a [SplicerPlugin] attribute with an empty id.");
-        }
+        var descriptor = main is null
+            ? new PluginDescriptor { Key = folderName, DisplayName = folderName }
+            : ReadIdentity(main);
 
-        return new PluginDescriptor
+        return descriptor with
         {
-            Id = main?.PluginId ?? main?.Name ?? folderName,
             Directory = dir,
             AssemblyPath = main?.Path,
             ResolverAssemblyPath = main?.Path ?? contracts[0].Path,
@@ -105,6 +128,56 @@ public sealed record PluginDescriptor
                 .Select(g => g.MaxBy(r => r.Version)!)
                 .ToList(),
         };
+    }
+
+    /// <summary>Reads and checks the main assembly's <see cref="SplicerPluginAttribute"/>.</summary>
+    private static PluginDescriptor ReadIdentity(AssemblyFacts main)
+    {
+        if (main.Plugin is not { } attribute)
+        {
+            throw new PluginException(
+                $"'{main.Path}' has no [assembly: SplicerPlugin] attribute. Every plug-in needs one, for example " +
+                $"[assembly: SplicerPlugin(\"{Guid.NewGuid()}\", \"{main.Name}\")] with a new GUID that never changes.");
+        }
+
+        if (!Guid.TryParse(attribute.Id, out var id) || id == Guid.Empty)
+        {
+            throw new PluginException($"'{main.Path}': the plug-in id '{attribute.Id}' is not a GUID, or it is all zeros.");
+        }
+
+        if (!PluginKeyFormat.IsValid(attribute.Key))
+        {
+            throw new PluginException(
+                $"'{main.Path}': the plug-in key '{attribute.Key}' is invalid. A key is one or more segments separated by dots, " +
+                $"each an ASCII letter followed by ASCII letters or digits, at most {PluginKeyFormat.MaxLength} characters, such as 'EByte.Postgres'.");
+        }
+
+        return new PluginDescriptor
+        {
+            Id = id,
+            Key = attribute.Key!,
+            DisplayName = string.IsNullOrWhiteSpace(attribute.DisplayName) ? attribute.Key! : attribute.DisplayName,
+            Version = attribute.Version ?? main.InformationalVersion ?? main.Identity.Version.ToString(),
+            Icon = WebPath(main, nameof(attribute.Icon), attribute.Icon),
+            FrontendEntry = WebPath(main, nameof(attribute.FrontendEntry), attribute.FrontendEntry),
+        };
+    }
+
+    /// <summary>Checks that a path from the attribute stays inside <c>wwwroot</c> and normalizes it to forward slashes.</summary>
+    private static string? WebPath(AssemblyFacts main, string name, string? path)
+    {
+        if (path is null)
+        {
+            return null;
+        }
+
+        var normalized = path.Replace('\\', '/');
+        if (normalized.Length == 0 || normalized.StartsWith('/') || Path.IsPathRooted(path) || normalized.Split('/').Any(s => s is "" or "." or ".."))
+        {
+            throw new PluginException($"'{main.Path}': {name} '{path}' must be a relative path inside wwwroot, such as 'icon.svg'.");
+        }
+
+        return normalized;
     }
 
     /// <summary>

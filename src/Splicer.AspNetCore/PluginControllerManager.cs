@@ -89,7 +89,18 @@ internal sealed partial class PluginControllerManager : IDisposable
         _host.PluginUnloading += OnPluginUnloading;
         foreach (var plugin in _host.Plugins)
         {
-            Add(plugin.Id);
+            Add(plugin.Key);
+        }
+    }
+
+    /// <summary>Gets the key of the plug-in whose controllers an assembly contains.</summary>
+    /// <param name="assembly">The assembly.</param>
+    /// <returns>The plug-in key, or null if the assembly is not a plug-in with controllers.</returns>
+    public string? FindKey(Assembly assembly)
+    {
+        lock (_gate)
+        {
+            return _plugins.TryGetValue(assembly, out var plugin) ? plugin.PluginKey : null;
         }
     }
 
@@ -113,17 +124,17 @@ internal sealed partial class PluginControllerManager : IDisposable
         return feature.Controllers.Count > 0;
     }
 
-    private void OnPluginLoaded(object? sender, PluginEventArgs e) => Add(e.Plugin.Id);
+    private void OnPluginLoaded(object? sender, PluginEventArgs e) => Add(e.Plugin.Key);
 
-    private void OnPluginUnloading(object? sender, PluginEventArgs e) => Remove(e.Plugin.Id);
+    private void OnPluginUnloading(object? sender, PluginEventArgs e) => Remove(e.Plugin.Key);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void Add(string pluginId)
+    private void Add(string pluginKey)
     {
         Assembly? added = null;
         try
         {
-            var services = _host.GetPluginServices(pluginId);
+            var services = _host.GetPluginServices(pluginKey);
             if (services.GetService<PluginInfo>()?.Assembly is not { } assembly || !HasControllers(assembly))
             {
                 return;
@@ -133,7 +144,7 @@ internal sealed partial class PluginControllerManager : IDisposable
             {
                 lock (_gate)
                 {
-                    if (!_plugins.TryAdd(assembly, new PluginRequests(pluginId, services)))
+                    if (!_plugins.TryAdd(assembly, new PluginRequests(pluginKey, services)))
                     {
                         return;
                     }
@@ -147,9 +158,9 @@ internal sealed partial class PluginControllerManager : IDisposable
             // Attach adds the plug-ins it found outside the host's lock; one of them may have been
             // unloaded in the meantime, before its entry existed. The host's lock orders this check
             // after such an unload.
-            if (!_host.IsLoaded(pluginId) || !ReferenceEquals(_host.GetPluginServices(pluginId), services))
+            if (!_host.IsLoaded(pluginKey) || !ReferenceEquals(_host.GetPluginServices(pluginKey), services))
             {
-                Remove(pluginId);
+                Remove(pluginKey);
             }
         }
         catch (Exception ex)
@@ -161,9 +172,9 @@ internal sealed partial class PluginControllerManager : IDisposable
             }
 
             // A plug-in that was unloaded while it was added is no error.
-            if (_host.IsLoaded(pluginId))
+            if (_host.IsLoaded(pluginKey))
             {
-                LogAddFailed(_logger, ex, pluginId);
+                LogAddFailed(_logger, ex, pluginKey);
             }
         }
     }
@@ -173,12 +184,12 @@ internal sealed partial class PluginControllerManager : IDisposable
     /// host's unload, so nothing here may throw: each step logs its own failure.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void Remove(string pluginId)
+    private void Remove(string pluginKey)
     {
         Assembly? assembly;
         lock (_gate)
         {
-            assembly = _plugins.FirstOrDefault(p => p.Value.PluginId == pluginId).Key;
+            assembly = _plugins.FirstOrDefault(p => p.Value.PluginKey == pluginKey).Key;
         }
 
         if (assembly is null || Detach(assembly) is not { } plugin)
@@ -187,7 +198,7 @@ internal sealed partial class PluginControllerManager : IDisposable
         }
 
         var drained = plugin.InFlight.Drain(_options.DrainTimeout);
-        _cleanup.AfterUnload(pluginId, plugin.InFlight, drained, _options.DrainTimeout);
+        _cleanup.AfterUnload(pluginKey, plugin.InFlight, drained, _options.DrainTimeout);
     }
 
     /// <summary>
@@ -238,7 +249,7 @@ internal sealed partial class PluginControllerManager : IDisposable
             return;
         }
 
-        builder.Metadata.Add(new PluginEndpointMetadata(plugin.PluginId));
+        builder.Metadata.Add(new PluginEndpointMetadata(plugin.PluginKey));
         Conventions.Apply(builder);
         if (builder.RequestDelegate is { } inner)
         {
@@ -256,6 +267,6 @@ internal sealed partial class PluginControllerManager : IDisposable
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The controllers of plug-in '{PluginId}' could not be added. The plug-in stays loaded without them.")]
-    private static partial void LogAddFailed(ILogger logger, Exception exception, string pluginId);
+    [LoggerMessage(Level = LogLevel.Error, Message = "The controllers of plug-in '{PluginKey}' could not be added. The plug-in stays loaded without them.")]
+    private static partial void LogAddFailed(ILogger logger, Exception exception, string pluginKey);
 }

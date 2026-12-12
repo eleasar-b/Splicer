@@ -6,10 +6,28 @@
 
 - `EByte.Splicer.AspNetCore`: plug-ins add MVC controllers to a running ASP.NET Core application
   (`AddPluginControllers`, `MapPluginControllers`). See [docs/aspnetcore.md](docs/aspnetcore.md).
+- Plug-in identity: `[assembly: SplicerPlugin("<GUID>", "<Key>")]` gives every plug-in an id that
+  never changes and a programming key (such as `EByte.Postgres`) that is its address and namespace.
+  Optional `DisplayName`, `Version`, `Icon` and `FrontendEntry`. All of it is on `PluginDescriptor`
+  and `PluginInfo`. Loading a plug-in whose id or key is already in use fails.
+- `EByte.Splicer.AspNetCore`: plug-in controller routes are put below `PluginControllerOptions.RoutePrefix`
+  (default `api/[plugin]`, the key in lower case). `MapPluginStaticFiles("/apps")` serves each
+  plug-in's `wwwroot` at `/apps/{key}/`, with 404 after unload and `ETag`/`no-cache` cache busting.
+- `EByte.Splicer.Sdk`: `wwwroot/**` is copied into the plug-in folder (`SplicerCopyWwwroot`);
+  optional `npm run build` before each build (`SplicerNpmBuild`).
 - `PluginException.Loaded` and `PluginException.Unloaded`: when a plug-in fails to start during
   `LoadAll` or `Reload`, the plug-ins that did load and the old generation's `UnloadResult`.
 
 ### Breaking changes
+
+- Every plug-in needs `[assembly: SplicerPlugin("<GUID>", "<Key>")]`; the attribute's single-id
+  constructor is gone, and the assembly name is no longer used as the id.
+- What used to be the string id is now the key: `PluginDescriptor.Id`, `PluginInfo.Id`,
+  `PluginError.PluginId`, `LeakReport.PluginId`, `ExtensionsChangedEventArgs.PluginId` and
+  `PluginEndpointMetadata.PluginId` are now `Key`/`PluginKey`, and the `pluginId` parameters of
+  `PluginHost` are `pluginKey`. `PluginDescriptor.Id` and `PluginInfo.Id` are the new `Guid` ids.
+- `Reload` refuses a folder that now contains a plug-in with another id.
+- Plug-in controller routes moved below `/api/{key}/`; set `RoutePrefix` to choose another prefix.
 
 - The packages target only `net11.0`; `net10.0` is no longer supported.
 - `UnloadResult.StopErrors` is an `IReadOnlyList<PluginError>` instead of a list of exceptions. A

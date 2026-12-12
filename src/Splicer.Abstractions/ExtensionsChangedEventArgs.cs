@@ -1,12 +1,12 @@
 namespace Splicer;
 
 /// <summary>Event data for <see cref="IExtensions{T}.Changed"/>.</summary>
-/// <param name="pluginId">The id of the plug-in that was loaded or is being unloaded.</param>
+/// <param name="pluginKey">The key of the plug-in that was loaded or is being unloaded.</param>
 /// <param name="change">What happened.</param>
-public sealed class ExtensionsChangedEventArgs(string pluginId, ExtensionChange change) : EventArgs
+public sealed class ExtensionsChangedEventArgs(string pluginKey, ExtensionChange change) : EventArgs
 {
-    /// <summary>Gets the id of the plug-in that was loaded or is being unloaded.</summary>
-    public string PluginId { get; } = pluginId;
+    /// <summary>Gets the key of the plug-in that was loaded or is being unloaded.</summary>
+    public string PluginKey { get; } = pluginKey;
 
     /// <summary>Gets what happened.</summary>
     public ExtensionChange Change { get; } = change;

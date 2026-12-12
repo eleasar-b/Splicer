@@ -27,4 +27,27 @@ public sealed class PluginControllerOptions
             field = value;
         }
     } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets or sets the prefix of all plug-in controller routes. <c>[plugin]</c> stands for the
+    /// plug-in's key in lower case, so the routes of a plug-in with the key <c>EByte.Postgres</c> start
+    /// with <c>api/ebyte.postgres/</c> by default. Routing ignores case, so <c>/api/EByte.Postgres/...</c>
+    /// works as well; generated links use the lower-case form. Defaults to <c>api/[plugin]</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value does not contain <c>[plugin]</c>.</exception>
+    public string RoutePrefix
+    {
+        get;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!value.Contains(PluginRoutePrefixConvention.Placeholder, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    $"The route prefix must contain {PluginRoutePrefixConvention.Placeholder}, so that plug-ins cannot collide.", nameof(value));
+            }
+
+            field = value;
+        }
+    } = "api/[plugin]";
 }

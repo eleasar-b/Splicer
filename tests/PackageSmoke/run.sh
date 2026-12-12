@@ -25,6 +25,7 @@ reject() { [[ ! -e "obj/plugins/$1" ]] || { echo "Must not be deployed: $1"; fai
 
 expect Smoke.Greeter/Smoke.Greeter.dll
 expect Smoke.Greeter/Smoke.Greeter.Contracts.dll
+expect Smoke.Greeter/wwwroot/index.js
 expect Smoke.Shouter/Smoke.Shouter.dll
 for plugin in Smoke.Greeter Smoke.Shouter; do
   reject "$plugin/Splicer.Abstractions.dll"

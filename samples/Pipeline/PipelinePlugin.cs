@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 using Splicer;
 
+[assembly: SplicerPlugin("24ec9cb0-7c3a-42c7-9c10-4ae3427244e0", "Pipeline")]
+
 namespace Pipeline;
 
 /// <summary>

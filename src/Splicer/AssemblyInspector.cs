@@ -46,7 +46,8 @@ internal static class AssemblyInspector
 
         var assembly = md.GetAssemblyDefinition();
         var isContract = false;
-        string? pluginId = null;
+        PluginAttributeData? plugin = null;
+        string? informationalVersion = null;
 
         foreach (var handle in assembly.GetCustomAttributes())
         {
@@ -57,8 +58,10 @@ internal static class AssemblyInspector
                     isContract = true;
                     break;
                 case ("Splicer", "SplicerPluginAttribute"):
-                    var value = attribute.DecodeValue(AttributeArgumentTypeProvider.Instance);
-                    pluginId = value.FixedArguments.FirstOrDefault().Value as string;
+                    plugin = ReadPluginAttribute(attribute.DecodeValue(AttributeArgumentTypeProvider.Instance));
+                    break;
+                case ("System.Reflection", "AssemblyInformationalVersionAttribute"):
+                    informationalVersion = attribute.DecodeValue(AttributeArgumentTypeProvider.Instance).FixedArguments.FirstOrDefault().Value as string;
                     break;
             }
         }
@@ -69,8 +72,9 @@ internal static class AssemblyInspector
             .ToList();
 
         var (hasEntry, pluginBases, externalBases) = ScanTypes(md);
-        return new AssemblyFacts(new AssemblyIdentity(md.GetString(assembly.Name), assembly.Version), path, isContract, pluginId, hasEntry, references)
+        return new AssemblyFacts(new AssemblyIdentity(md.GetString(assembly.Name), assembly.Version), path, isContract, plugin, hasEntry, references)
         {
+            InformationalVersion = informationalVersion,
             PluginBaseTypes = pluginBases,
             ExternalBases = externalBases,
         };
@@ -176,6 +180,20 @@ internal static class AssemblyInspector
                && blob.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle
             ? blob.ReadTypeHandle()
             : default;
+    }
+
+    private static PluginAttributeData ReadPluginAttribute(CustomAttributeValue<string> value)
+    {
+        string? Named(string name) => value.NamedArguments.FirstOrDefault(a => a.Name == name).Value as string;
+        return new PluginAttributeData(
+            value.FixedArguments.ElementAtOrDefault(0).Value as string,
+            value.FixedArguments.ElementAtOrDefault(1).Value as string)
+        {
+            DisplayName = Named(nameof(PluginAttributeData.DisplayName)),
+            Version = Named(nameof(PluginAttributeData.Version)),
+            Icon = Named(nameof(PluginAttributeData.Icon)),
+            FrontendEntry = Named(nameof(PluginAttributeData.FrontendEntry)),
+        };
     }
 
     private static string FullName(string ns, string name) => ns.Length == 0 ? name : ns + "." + name;

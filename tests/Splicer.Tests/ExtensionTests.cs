@@ -56,7 +56,7 @@ public sealed class ExtensionTests
         using var host = TestHost.Create();
         var commands = host.GetExtensions<ICommand>();
         var changes = new List<string>();
-        void OnChanged(object? sender, ExtensionsChangedEventArgs e) => changes.Add($"{e.Change} {e.PluginId}");
+        void OnChanged(object? sender, ExtensionsChangedEventArgs e) => changes.Add($"{e.Change} {e.PluginKey}");
         commands.Changed += OnChanged;
 
         host.LoadAll(sandbox.Root);

@@ -217,7 +217,7 @@ public sealed class PluginWatcher : IDisposable
     {
         var normalized = PluginPaths.Normalize(folder);
         var current = _host.Plugins.FirstOrDefault(p => PluginPaths.Comparer.Equals(p.Directory, normalized));
-        if (current is not null && handled.Contains(current.Id))
+        if (current is not null && handled.Contains(current.Key))
         {
             return; // already reloaded as a dependent of another changed plug-in
         }
@@ -236,17 +236,17 @@ public sealed class PluginWatcher : IDisposable
             }
             else if (!hasAssemblies)
             {
-                args = new PluginReloadedEventArgs(folder, _host.Unload(current.Id), []);
+                args = new PluginReloadedEventArgs(folder, _host.Unload(current.Key), []);
             }
             else
             {
-                var result = _host.Reload(current.Id);
+                var result = _host.Reload(current.Key);
                 args = new PluginReloadedEventArgs(folder, result.Unloaded, result.Loaded);
             }
 
             _attempts.Remove(folder);
             _fingerprints.Remember(folder);
-            handled.UnionWith(args.Loaded.Select(p => p.Id));
+            handled.UnionWith(args.Loaded.Select(p => p.Key));
             handled.UnionWith(args.Unloaded?.UnloadedPlugins ?? []);
             Raise(Reloaded, args);
         }

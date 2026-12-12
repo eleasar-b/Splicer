@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ public static class PluginControllerServiceCollectionExtensions
     /// the controllers with <see cref="PluginControllerEndpointRouteBuilderExtensions.MapPluginControllers"/>.
     /// Adds the MVC controller services (<c>AddControllers</c>) if the application has not done so,
     /// and exposes <see cref="ILoggerFactory"/> and <see cref="ILogger{TCategoryName}"/> to plug-ins.
+    /// The routes of each plug-in's controllers are put below <see cref="PluginControllerOptions.RoutePrefix"/>.
     /// All plug-ins are unloaded when the application stops, while the host's services still work.
     /// </summary>
     /// <param name="services">The host's service collection.</param>
@@ -49,6 +51,10 @@ public static class PluginControllerServiceCollectionExtensions
             options,
             sp.GetService<ILoggerFactory>()?.CreateLogger("Splicer.AspNetCore") ?? NullLogger.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, PluginHostShutdown>());
+
+        // The manager is looked up when MVC applies the convention, not while MvcOptions is built.
+        services.AddOptions<MvcOptions>().Configure<IServiceProvider>((mvc, sp) => mvc.Conventions.Add(
+            new PluginRoutePrefixConvention(options.RoutePrefix, a => sp.GetRequiredService<PluginControllerManager>().FindKey(a))));
         return services;
     }
 }

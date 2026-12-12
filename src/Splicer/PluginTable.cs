@@ -2,10 +2,10 @@ using System.Runtime.CompilerServices;
 
 namespace Splicer;
 
-/// <summary>The loaded plug-ins, by id and in load order. Not thread-safe; the host locks.</summary>
+/// <summary>The loaded plug-ins, by key and in load order. Not thread-safe; the host locks.</summary>
 internal sealed class PluginTable
 {
-    private readonly Dictionary<string, LoadedPlugin> _byId = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LoadedPlugin> _byKey = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<LoadedPlugin> _loadOrder = [];
     private readonly HashSet<LoadedPlugin> _unloading = new(ReferenceEqualityComparer.Instance);
 
@@ -13,26 +13,26 @@ internal sealed class PluginTable
     public IReadOnlyList<LoadedPlugin> InLoadOrder => _loadOrder;
 
     /// <summary>Gets a loaded plug-in.</summary>
-    /// <param name="id">The plug-in id.</param>
-    public LoadedPlugin this[string id] => _byId[id];
+    /// <param name="key">The plug-in key.</param>
+    public LoadedPlugin this[string key] => _byKey[key];
 
     /// <summary>Gets a loaded plug-in.</summary>
-    /// <param name="id">The plug-in id.</param>
+    /// <param name="key">The plug-in key.</param>
     /// <returns>The plug-in.</returns>
     /// <exception cref="PluginException">The plug-in is not loaded.</exception>
-    public LoadedPlugin Require(string id)
-        => _byId.TryGetValue(id, out var plugin) ? plugin : throw new PluginException($"Plug-in '{id}' is not loaded.");
+    public LoadedPlugin Require(string key)
+        => _byKey.TryGetValue(key, out var plugin) ? plugin : throw new PluginException($"Plug-in '{key}' is not loaded.");
 
     /// <summary>Checks whether a plug-in is loaded.</summary>
-    /// <param name="id">The plug-in id.</param>
+    /// <param name="key">The plug-in key.</param>
     /// <returns>True if it is loaded.</returns>
-    public bool Contains(string id) => _byId.ContainsKey(id);
+    public bool Contains(string key) => _byKey.ContainsKey(key);
 
     /// <summary>Adds a plug-in at the end of the load order.</summary>
     /// <param name="plugin">The plug-in.</param>
     public void Add(LoadedPlugin plugin)
     {
-        _byId.Add(plugin.Id, plugin);
+        _byKey.Add(plugin.Key, plugin);
         _loadOrder.Add(plugin);
     }
 
@@ -40,9 +40,9 @@ internal sealed class PluginTable
     /// <param name="plugin">The plug-in.</param>
     public void Remove(LoadedPlugin plugin)
     {
-        if (_byId.TryGetValue(plugin.Id, out var current) && ReferenceEquals(current, plugin))
+        if (_byKey.TryGetValue(plugin.Key, out var current) && ReferenceEquals(current, plugin))
         {
-            _byId.Remove(plugin.Id);
+            _byKey.Remove(plugin.Key);
             _loadOrder.Remove(plugin);
         }
 
@@ -83,30 +83,48 @@ internal sealed class PluginTable
     /// Gets a plug-in and everything that depends on it, directly or indirectly, in unload order:
     /// dependents first, the plug-in itself last.
     /// </summary>
-    /// <param name="id">The plug-in id.</param>
-    /// <returns>The ids in unload order.</returns>
-    public List<string> UnloadOrder(string id)
+    /// <param name="key">The plug-in key.</param>
+    /// <returns>The keys in unload order.</returns>
+    public List<string> UnloadOrder(string key)
     {
         var order = new List<string>();
-        Collect(id, order);
+        Collect(key, order);
         return order;
     }
 
-    private void Collect(string id, List<string> order)
+    private void Collect(string key, List<string> order)
     {
-        if (order.Contains(id, StringComparer.OrdinalIgnoreCase))
+        if (order.Contains(key, StringComparer.OrdinalIgnoreCase))
         {
             return;
         }
 
         foreach (var plugin in _loadOrder)
         {
-            if (plugin.Dependencies.Any(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase)))
+            if (plugin.Dependencies.Any(d => string.Equals(d.Key, key, StringComparison.OrdinalIgnoreCase)))
             {
-                Collect(plugin.Id, order);
+                Collect(plugin.Key, order);
             }
         }
 
-        order.Add(_byId[id].Id);
+        order.Add(_byKey[key].Key);
+    }
+
+    /// <summary>Checks that reloaded folders still contain the same plug-ins, by id.</summary>
+    /// <param name="keys">The keys of the loaded plug-ins.</param>
+    /// <param name="fresh">The descriptors read again from their folders, in the same order.</param>
+    /// <exception cref="PluginException">A folder now contains a plug-in with a different id.</exception>
+    public void CheckSameIds(IReadOnlyList<string> keys, IReadOnlyList<PluginDescriptor> fresh)
+    {
+        foreach (var (key, replacement) in keys.Zip(fresh))
+        {
+            var current = _byKey[key].Descriptor;
+            if (current.Id != replacement.Id)
+            {
+                throw new PluginException(
+                    $"The folder '{replacement.Directory}' now contains a different plug-in (id {replacement.Id} instead of " +
+                    $"{current.Id}). Unload '{key}' and load the new plug-in instead.");
+            }
+        }
     }
 }

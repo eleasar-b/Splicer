@@ -14,22 +14,22 @@ public sealed class ControllerTests
     {
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync();
-        Assert.Equal(404, (await web.GetAsync("/todos")).Status);
+        Assert.Equal(404, (await web.GetAsync("/api/todoapi/todos")).Status);
 
         web.Plugins.Load(sandbox["TodoApi"]);
-        Assert.Equal((200, "[]"), await web.GetAsync("/todos"));
-        using (var created = await web.Client.PostAsJsonAsync(new Uri("/todos", UriKind.Relative), new { title = "Write tests" }))
+        Assert.Equal((200, "[]"), await web.GetAsync("/api/todoapi/todos"));
+        using (var created = await web.Client.PostAsJsonAsync(new Uri("/api/todoapi/todos", UriKind.Relative), new { title = "Write tests" }))
         {
             Assert.Equal(201, (int)created.StatusCode);
-            Assert.Equal("/todos/1", created.Headers.Location?.AbsolutePath);
+            Assert.Equal("/api/todoapi/todos/1", created.Headers.Location?.AbsolutePath);
         }
 
-        Assert.Equal((200, """{"id":1,"title":"Write tests","done":false}"""), await web.GetAsync("/todos/1"));
-        Assert.Equal(404, (await web.GetAsync("/todos/2")).Status);
+        Assert.Equal((200, """{"id":1,"title":"Write tests","done":false}"""), await web.GetAsync("/api/todoapi/todos/1"));
+        Assert.Equal(404, (await web.GetAsync("/api/todoapi/todos/2")).Status);
 
         var result = web.Plugins.Unload("TodoApi");
 
-        Assert.Equal(404, (await web.GetAsync("/todos")).Status);
+        Assert.Equal(404, (await web.GetAsync("/api/todoapi/todos")).Status);
         Assert.Equal((200, "host"), await web.GetAsync("/host"));
         await LeakAssert.CollectedAsync(result);
     }
@@ -41,7 +41,7 @@ public sealed class ControllerTests
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["TodoApi"]);
-        Assert.Equal(200, (await web.GetAsync("/todos")).Status);
+        Assert.Equal(200, (await web.GetAsync("/api/todoapi/todos")).Status);
 
         await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
@@ -54,8 +54,8 @@ public sealed class ControllerTests
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["TodoApi"]);
 
-        var first = JsonSerializer.Deserialize<About>((await web.GetAsync("/todos/about")).Body, JsonSerializerOptions.Web);
-        var second = JsonSerializer.Deserialize<About>((await web.GetAsync("/todos/about")).Body, JsonSerializerOptions.Web);
+        var first = JsonSerializer.Deserialize<About>((await web.GetAsync("/api/todoapi/todos/about")).Body, JsonSerializerOptions.Web);
+        var second = JsonSerializer.Deserialize<About>((await web.GetAsync("/api/todoapi/todos/about")).Body, JsonSerializerOptions.Web);
 
         Assert.Equal("TodoApi", first!.Plugin);
         Assert.NotEqual(first.Request, second!.Request);
@@ -69,7 +69,7 @@ public sealed class ControllerTests
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync(beforeMap: host => host.Load(sandbox["TodoApi"]));
 
-        Assert.Equal((200, "[]"), await web.GetAsync("/todos"));
+        Assert.Equal((200, "[]"), await web.GetAsync("/api/todoapi/todos"));
         await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 
@@ -80,18 +80,18 @@ public sealed class ControllerTests
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["TodoApi"]);
-        using (await web.Client.PostAsJsonAsync(new Uri("/todos", UriKind.Relative), new { title = "Before reload" }))
+        using (await web.Client.PostAsJsonAsync(new Uri("/api/todoapi/todos", UriKind.Relative), new { title = "Before reload" }))
         {
         }
 
         var reload = web.Plugins.Reload("TodoApi");
 
-        Assert.Equal((200, "[]"), await web.GetAsync("/todos"));
+        Assert.Equal((200, "[]"), await web.GetAsync("/api/todoapi/todos"));
         await LeakAssert.CollectedAsync(reload.Unloaded);
         await LeakAssert.CollectedAsync(web.Plugins.Unload("TodoApi"));
     }
 
-    /// <summary>Conventions from MapPluginControllers apply to every plug-in controller, which carries its plug-in id.</summary>
+    /// <summary>Conventions from MapPluginControllers apply to every plug-in controller, which carries its plug-in key.</summary>
     [Fact]
     public async Task Host_conventions_apply_to_plugin_controllers()
     {
@@ -99,7 +99,7 @@ public sealed class ControllerTests
         await using var web = await WebTestHost.StartAsync(configureEndpoints: conventions => conventions.AddEndpointFilter(PluginHeaderFilter.InvokeAsync));
         web.Plugins.Load(sandbox["TodoApi"]);
 
-        using (var response = await web.Client.GetAsync(new Uri("/todos", UriKind.Relative)))
+        using (var response = await web.Client.GetAsync(new Uri("/api/todoapi/todos", UriKind.Relative)))
         {
             Assert.Equal("TodoApi", Assert.Single(response.Headers.GetValues(PluginHeaderFilter.HeaderName)));
         }

@@ -62,16 +62,16 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
         }
         catch (Exception ex)
         {
-            result.AddStopError(plugin.Id, ex);
+            result.AddStopError(plugin.Key, ex);
         }
 
         if (DisposeServices(plugin.Services) is { } error)
         {
-            result.AddStopError(plugin.Id, error);
+            result.AddStopError(plugin.Key, error);
         }
 
         plugin.Context.Unload();
-        result.Add(plugin.Id, new WeakReference(plugin.Context, trackResurrection: false));
+        result.Add(plugin.Key, new WeakReference(plugin.Context, trackResurrection: false));
     }
 
     /// <summary>Starts the plug-in and returns null, or rolls back and returns the error text.</summary>
@@ -120,7 +120,7 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
             DisposeServices(provider);
             return ex is PluginException
                 ? PluginError.Describe(ex, e => e.Message)
-                : $"Plug-in '{descriptor.Id}' could not be loaded: {PluginError.Describe(ex, e => e.ToString())}";
+                : $"Plug-in '{descriptor.Key}' could not be loaded: {PluginError.Describe(ex, e => e.ToString())}";
         }
     }
 

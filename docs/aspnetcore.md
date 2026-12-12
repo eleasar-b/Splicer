@@ -1,8 +1,8 @@
-# ASP.NET Core: plug-ins that add controllers
+# ASP.NET Core: plug-ins that add controllers and frontends
 
-`EByte.Splicer.AspNetCore` lets plug-ins add ordinary MVC controllers to a running ASP.NET Core
-application. A plug-in's controllers appear when it is loaded and disappear when it is unloaded,
-and the plug-in still leaves memory completely.
+`EByte.Splicer.AspNetCore` lets plug-ins add ordinary MVC controllers and static files (such as a
+web frontend) to a running ASP.NET Core application. A plug-in's controllers and files appear when
+it is loaded and disappear when it is unloaded, and the plug-in still leaves memory completely.
 
 ## Host
 
@@ -13,6 +13,7 @@ builder.Services.AddSplicer().AddPluginControllers(o => o.DrainTimeout = TimeSpa
 var app = builder.Build();
 app.UseAuthorization();
 app.MapPluginControllers();          // optionally .RequireAuthorization(), .AddEndpointFilter(...)
+app.MapPluginStaticFiles();          // each plug-in's wwwroot at /apps/{key}/
 
 var plugins = app.Services.GetRequiredService<PluginHost>();
 plugins.LoadAll("plugins");          // before or after MapPluginControllers, or any time later
@@ -25,7 +26,8 @@ app.Run();
 - `MapPluginControllers` maps the controllers of the host and of all plug-ins (it calls
   `MapControllers`). It returns a convention builder that applies to plug-in controllers only.
   Conventions apply to plug-ins loaded after they were added, so add them before loading plug-ins.
-- Every plug-in endpoint carries `PluginEndpointMetadata` with the plug-in id.
+- Every plug-in endpoint carries `PluginEndpointMetadata` with the plug-in key.
+- `MapPluginStaticFiles` needs only `AddSplicer`; see [Static files](#static-files).
 
 ## Plug-in
 
@@ -44,6 +46,8 @@ framework, which always comes from the host:
 ```
 
 ```csharp
+[assembly: SplicerPlugin("0f3e5a8c-2b1d-4c6e-9a7f-1d2c3b4a5e6f", "TodoApi", FrontendEntry = "index.js")]
+
 public sealed class TodoApiPlugin : IPlugin
 {
     public void ConfigureServices(IServiceCollection services)
@@ -65,6 +69,47 @@ public sealed class TodosController(TodoStore store) : ControllerBase
 MVC finds the controllers in the plug-in's main assembly the usual way (public, non-abstract,
 named `*Controller` or marked `[Controller]`). Use attribute routing. The complete sample is `samples/TodoApi`, with the
 host `samples/Samples.WebHost`.
+
+## Routes
+
+Every route of a plug-in controller is put below the plug-in's prefix, by an MVC application model
+convention. The prefix is `PluginControllerOptions.RoutePrefix` with `[plugin]` replaced by the
+plug-in's key in lower case; the default is `api/[plugin]`, so `[Route("todos")]` in the plug-in
+with the key `TodoApi` becomes `/api/todoapi/todos`.
+
+- Keys are written in lower case in URLs and in generated links (`CreatedAtAction`, `LinkGenerator`).
+  Routing ignores case, so `/api/TodoApi/todos` works as well.
+- Absolute routes (`[HttpGet("/health")]`, `~/health`) are put below the prefix too
+  (`/api/todoapi/health`): a plug-in cannot leave its namespace.
+- The prefix must contain `[plugin]`, otherwise plug-ins could collide again:
+  `AddPluginControllers(o => o.RoutePrefix = "plugins/[plugin]/api")`.
+- The key may change between versions of a plug-in, and with it its URLs. Clients that must not
+  break can redirect old URLs in the host.
+
+## Static files
+
+`MapPluginStaticFiles(pathPrefix = "/apps")` serves each loaded plug-in's `wwwroot` folder at
+`{pathPrefix}/{key}/`, for example `/apps/todoapi/index.js`. The plug-in SDK copies `wwwroot` into
+the plug-in folder (see [docs/plugin-sdk.md](plugin-sdk.md)). `PluginDescriptor.FrontendEntry` and
+`PluginDescriptor.Icon` hold paths relative to `wwwroot`, so an application shell can build URLs
+such as `/apps/{key.ToLowerInvariant()}/{FrontendEntry}` and load the entry module with `import()`.
+
+- The key in the URL is matched case-insensitively; the lower-case form is the canonical one.
+- A plug-in's files get 404 as soon as it starts unloading. Requests never wait for the plug-in
+  host's lock: the file endpoint follows the host through its load and unload events and keeps only
+  descriptors (strings), never plug-in objects.
+- Files are opened with `FileShare.ReadWrite | FileShare.Delete`, so a running download never
+  blocks deploying a new version, on Windows too.
+- **Cache busting:** every response has `Cache-Control: no-cache` and an `ETag` made from the
+  file's last write time and size. Browsers revalidate each time (a cheap 304 while nothing changed)
+  and get the new file right after a reload. A shell that imports a new version of a module
+  without reloading the page must use a new URL, because browsers keep imported modules for the
+  life of the page; append `?v={Version}` or similar to the entry module.
+- Paths that leave `wwwroot`, missing files and unknown file types (as decided by
+  `FileExtensionContentTypeProvider`) get 404. Directory listings and default documents are not
+  served. `HEAD` and range requests are supported.
+- The method returns a convention builder for the file endpoint, for example
+  `.RequireAuthorization()`.
 
 ## Dependency injection
 
@@ -96,12 +141,12 @@ factory without the host's providers; use the forwarded `ILogger<T>` instead.
 Plug-ins run in the application's process with its full permissions; Splicer is not a sandbox.
 Load only plug-ins you trust. In particular, a plug-in controller can
 
-- use any route, including one the host already uses, and
+- add endpoints in other ways than controllers (for example middleware it registers through host
+  services), which the route prefix does not cover, and
 - carry `[AllowAnonymous]`, which overrides `RequireAuthorization()` on `MapPluginControllers()`.
 
 To require authentication for every endpoint unless it opts out, set
-`AuthorizationOptions.FallbackPolicy`; to keep plug-ins away from host routes, review the routes of
-the plug-ins you deploy. Protect the endpoints that load and unload plug-ins like any other
+`AuthorizationOptions.FallbackPolicy`. Protect the endpoints that load and unload plug-ins like any other
 administrative API (the sample maps them in the Development environment only).
 
 ## Unloading
@@ -145,7 +190,7 @@ Each of them would keep an unloaded plug-in in memory; the integration tests
 | MVC's `ModelBinderFactory` and the validator cache of `ObjectModelValidator`. | Cleared through reflection (private fields). |
 | `TypeDescriptor` (used by model binding for type converters) keeps per-type data in static tables. | Entries for types from collectible assemblies are removed through reflection. |
 | ASP.NET Core's `ParameterBindingMethodCache` remembers how to bind each parameter type and has no API to clear it. | Entries for types from collectible assemblies are removed through reflection. |
-| Servers reuse `HttpContext` for the next request on a connection; until then it references the last endpoint, and the form feature may too. | After the request has run, the endpoint on the `HttpContext` is replaced with a stub that only holds the route template (for logging and metrics) and the plug-in id; the form feature is replaced with one that holds only the parsed form. |
+| Servers reuse `HttpContext` for the next request on a connection; until then it references the last endpoint, and the form feature may too. | After the request has run, the endpoint on the `HttpContext` is replaced with a stub that only holds the route template (for logging and metrics) and the plug-in key; the form feature is replaced with one that holds only the parsed form. |
 
 The reflection-based steps depend on private implementation details. If a future ASP.NET Core
 version changes them, Splicer skips the step and logs a warning when `MapPluginControllers` runs;

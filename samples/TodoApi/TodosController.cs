@@ -44,14 +44,19 @@ public sealed partial class TodosController(TodoStore store, ILogger<TodosContro
     /// </summary>
     /// <param name="plugin">The plug-in's info.</param>
     /// <param name="stamp">The request's scoped service.</param>
-    /// <returns>The plug-in id and the request number.</returns>
+    /// <returns>The plug-in key and the request number.</returns>
     [HttpGet("about")]
     public object About([FromServices] PluginInfo plugin, [FromServices] RequestStamp stamp)
     {
-        LogServed(logger, stamp.Number, plugin.Id);
-        return new { plugin = plugin.Id, request = stamp.Number };
+        LogServed(logger, stamp.Number, plugin.Key);
+        return new { plugin = plugin.Key, request = stamp.Number };
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Request {Number} served by plug-in {PluginId}")]
-    private static partial void LogServed(ILogger logger, int number, string pluginId);
+    /// <summary>An absolute route: it still ends up below the plug-in's route prefix, at <c>api/todoapi/health</c>.</summary>
+    /// <returns>Always "ok".</returns>
+    [HttpGet("/health")]
+    public ActionResult<string> Health() => Ok("ok");
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Request {Number} served by plug-in {PluginKey}")]
+    private static partial void LogServed(ILogger logger, int number, string pluginKey);
 }

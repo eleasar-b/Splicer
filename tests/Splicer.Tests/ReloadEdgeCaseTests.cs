@@ -52,12 +52,12 @@ public sealed class ReloadEdgeCaseTests
         var args = await reloaded.WaitAsync(s_eventTimeout);
 
         Assert.NotNull(args.Unloaded);
-        Assert.Equal(["Greeter"], args.Loaded.Select(p => p.Id));
+        Assert.Equal(["Greeter"], args.Loaded.Select(p => p.Key));
     }
 
-    /// <summary>A reload whose folder now holds another loaded plug-in's id is refused before anything is unloaded.</summary>
+    /// <summary>A reload whose folder now holds a different plug-in (another id) is refused before anything is unloaded.</summary>
     [Fact]
-    public void Reload_with_an_id_that_is_already_loaded_is_refused()
+    public void Reload_of_a_folder_that_now_holds_another_plugin_is_refused()
     {
         using var sandbox = new PluginSandbox("Greeter", "Shouter");
         using var greeter = new PluginSandbox("Greeter");
@@ -75,8 +75,8 @@ public sealed class ReloadEdgeCaseTests
 
         var ex = Assert.Throws<PluginException>(() => host.Reload("Shouter"));
 
-        Assert.Contains("already loaded", ex.Message, StringComparison.Ordinal);
-        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Id));
+        Assert.Contains("different plug-in", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Key));
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
     }
 
