@@ -18,7 +18,10 @@ public static class ServiceCollectionExtensions
         var options = new SplicerOptions();
         configure?.Invoke(options);
 
-        // The collection is captured, not copied, so registrations added after AddSplicer are included.
+        // The options are registered so that integrations such as EByte.Splicer.AspNetCore can add
+        // shared assemblies before the host is created. The collection is captured, not copied, so
+        // registrations added after AddSplicer are included.
+        services.AddSingleton(options);
         services.AddSingleton(sp => new PluginHost(options, sp, services));
         return services;
     }

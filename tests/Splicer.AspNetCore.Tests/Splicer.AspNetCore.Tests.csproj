@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="xunit" Version="2.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.*" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="$(MsExtensionsVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Splicer.AspNetCore/Splicer.AspNetCore.csproj" />
+    <!-- Build only, do not reference: the tests load the plug-ins at run time -->
+    <ProjectReference Include="../../samples/TodoApi/TodoApi.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/SlowApi/SlowApi.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared with the core tests -->
+    <Compile Include="../Splicer.Tests/PluginSandbox.cs" Link="PluginSandbox.cs" />
+    <Compile Include="../Splicer.Tests/PluginOutputAttribute.cs" Link="PluginOutputAttribute.cs" />
+    <Compile Include="../Splicer.Tests/SerialTests.cs" Link="SerialTests.cs" />
+    <AssemblyAttribute Include="Splicer.Tests.PluginOutputAttribute">
+      <_Parameter1>$(SplicerPluginOutput)</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

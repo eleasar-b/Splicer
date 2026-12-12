@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Splicer;
 
 /// <summary>Options for <see cref="PluginHost"/>.</summary>
@@ -16,6 +18,24 @@ public sealed class SplicerOptions
     /// generic <c>ILogger&lt;&gt;</c>. The assemblies of these types are shared automatically.
     /// </summary>
     public ISet<Type> ExposedHostServices { get; } = new HashSet<Type>();
+
+    /// <summary>
+    /// Gets the names of all shared assemblies: the ones Splicer always shares, <see cref="SharedAssemblies"/>
+    /// and the assemblies of <see cref="ExposedHostServices"/>.
+    /// </summary>
+    /// <returns>A new set of assembly names.</returns>
+    internal HashSet<string> AllSharedAssemblies()
+    {
+        var shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            typeof(IPlugin).Assembly.GetName().Name!,
+            typeof(IServiceCollection).Assembly.GetName().Name!,
+            typeof(ServiceProvider).Assembly.GetName().Name!,
+        };
+        shared.UnionWith(SharedAssemblies);
+        shared.UnionWith(ExposedHostServices.Select(t => t.Assembly.GetName().Name!));
+        return shared;
+    }
 
     /// <summary>Exposes the host service <typeparamref name="TService"/> to plug-ins.</summary>
     /// <typeparam name="TService">The service type.</typeparam>

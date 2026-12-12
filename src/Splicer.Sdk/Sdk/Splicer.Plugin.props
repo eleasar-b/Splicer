@@ -10,6 +10,7 @@
          context). Their files are never copied into a plug-in folder. Add your own with
          <SplicerSharedPackage Include="..." /> or SplicerShared="true" on a PackageReference. -->
     <SplicerSharedPackage Include="EByte.Splicer.Abstractions" />
+    <SplicerSharedPackage Include="EByte.Splicer.AspNetCore.Abstractions" />
     <SplicerSharedPackage Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 </Project>

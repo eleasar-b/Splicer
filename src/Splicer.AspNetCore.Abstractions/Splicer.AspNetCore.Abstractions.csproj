@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Splicer.AspNetCore</RootNamespace>
+    <Description>Types for Splicer plug-ins that add ASP.NET Core endpoints: IEndpointModule.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;minimal-api;endpoints</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>
