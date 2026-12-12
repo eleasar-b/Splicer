@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Splicer;
 
 /// <summary>The loaded plug-ins, by id and in load order. Not thread-safe; the host locks.</summary>
@@ -44,6 +46,12 @@ internal sealed class PluginTable
     /// <param name="serviceType">The service type.</param>
     /// <returns>The plug-ins.</returns>
     public IEnumerable<LoadedPlugin> Owners(Type serviceType) => _loadOrder.Where(p => p.OwnServiceTypes.Contains(serviceType));
+
+    /// <summary>Resolves all implementations of a service type from the plug-ins that registered it.</summary>
+    /// <param name="serviceType">The service type.</param>
+    /// <returns>The implementations, in load order.</returns>
+    public List<object> ResolveAll(Type serviceType)
+        => Owners(serviceType).SelectMany(p => p.Services.GetServices(serviceType)).OfType<object>().ToList();
 
     /// <summary>
     /// Gets a plug-in and everything that depends on it, directly or indirectly, in unload order:

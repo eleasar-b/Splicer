@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Packs EByte.Splicer.Abstractions, EByte.Splicer and EByte.Splicer.Sdk into artifacts/packages and
-# writes the package version to artifacts/packages/version.txt. Needs the .NET 11 SDK for the
+# Packs EByte.Splicer.Abstractions, EByte.Splicer, EByte.Splicer.Sdk and EByte.Splicer.AspNetCore
+# into artifacts/packages and writes the package version to artifacts/packages/version.txt. Needs the .NET 11 SDK for the
 # default frameworks.
 #
 # Usage: eng/pack.sh                    version from src/Directory.Build.props (VersionPrefix)
@@ -21,7 +21,7 @@ esac
 export SplicerTargetFrameworks="${SPLICER_PACK_TFMS:-net10.0;net11.0}"
 
 rm -rf artifacts/packages
-for project in Splicer.Abstractions Splicer Splicer.Sdk; do
+for project in Splicer.Abstractions Splicer Splicer.Sdk Splicer.AspNetCore; do
   dotnet pack "src/$project/$project.csproj" -c Release -o artifacts/packages ${args[@]+"${args[@]}"}
 done
 

@@ -12,13 +12,6 @@ namespace Splicer;
 /// </summary>
 public sealed class PluginHost : IDisposable
 {
-    private static readonly string[] s_alwaysShared =
-    [
-        typeof(IPlugin).Assembly.GetName().Name!,
-        typeof(IServiceCollection).Assembly.GetName().Name!,
-        typeof(ServiceProvider).Assembly.GetName().Name!,
-    ];
-
     private readonly Lock _gate = new();
     private readonly PluginTable _plugins = new();
     private readonly HashSet<string> _shared;
@@ -40,9 +33,7 @@ public sealed class PluginHost : IDisposable
     /// <param name="hostServices">The host's registrations.</param>
     internal PluginHost(SplicerOptions options, IServiceProvider? hostProvider, IEnumerable<ServiceDescriptor>? hostServices)
     {
-        _shared = new HashSet<string>(s_alwaysShared, StringComparer.OrdinalIgnoreCase);
-        _shared.UnionWith(options.SharedAssemblies);
-        _shared.UnionWith(options.ExposedHostServices.Select(t => t.Assembly.GetName().Name!));
+        _shared = options.AllSharedAssemblies();
         _resolver = new DependencyResolver(_shared);
         _extensions = new ExtensionRegistry(ResolveAll);
         _lifecycle = new PluginLifecycle(_shared, new PluginServiceBuilder(hostProvider, hostServices, options, _shared, _extensions));
@@ -190,6 +181,23 @@ public sealed class PluginHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets a loaded plug-in's own service provider, for integrations that work per plug-in (such as
+    /// <c>EByte.Splicer.AspNetCore</c>). Drop every reference to it, and to the services it created,
+    /// when the plug-in is unloaded (<see cref="PluginUnloading"/>); otherwise the plug-in stays in memory.
+    /// </summary>
+    /// <param name="pluginId">The plug-in id.</param>
+    /// <returns>The plug-in's service provider.</returns>
+    /// <exception cref="PluginException">The plug-in is not loaded.</exception>
+    public IServiceProvider GetPluginServices(string pluginId)
+    {
+        lock (_gate)
+        {
+            EnsureLoaded(pluginId);
+            return _plugins[pluginId].Services;
+        }
+    }
+
     /// <summary>Gets all implementations of a service type across all loaded plug-ins, in load order.</summary>
     /// <typeparam name="TService">The service type.</typeparam>
     /// <returns>The implementations.</returns>
@@ -233,7 +241,7 @@ public sealed class PluginHost : IDisposable
     {
         lock (_gate)
         {
-            return _plugins.Owners(serviceType).SelectMany(p => p.Services.GetServices(serviceType)).OfType<object>().ToList();
+            return _plugins.ResolveAll(serviceType);
         }
     }
 
@@ -241,7 +249,7 @@ public sealed class PluginHost : IDisposable
     {
         lock (_gate)
         {
-            return _plugins.InLoadOrder.ToList();
+            return [.. _plugins.InLoadOrder];
         }
     }
 
