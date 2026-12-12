@@ -46,23 +46,16 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            10.0.x
-            11.0.x
+          dotnet-version: 11.0.x
 
-      - name: Test on net10.0
-        run: dotnet test -c Release -p:SplicerTfm=net10.0
-
-      - name: Test on net11.0
-        run: dotnet test -c Release -p:SplicerTfm=net11.0
+      - name: Test
+        run: dotnet test -c Release
 
       - name: Pack
         run: eng/pack.sh --version "${GITHUB_REF_NAME#v}"
 
       - name: Smoke test
-        run: |
-          tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)" net10.0
-          tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)" net11.0
+        run: tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"
 
       - name: Upload packages
         uses: actions/upload-artifact@v7

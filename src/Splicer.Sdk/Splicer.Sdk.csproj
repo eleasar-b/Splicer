@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Packs the files in Sdk/ as the MSBuild project SDK EByte.Splicer.Sdk. No assembly. -->
   <PropertyGroup>
-    <TargetFrameworks></TargetFrameworks>
-    <TargetFramework>$(SplicerTfm)</TargetFramework>
     <PackageType>MSBuildSdk</PackageType>
     <Description>MSBuild project SDK for Splicer plug-ins: enables dynamic loading, references EByte.Splicer.Abstractions at compile time only, keeps shared assemblies out of the plug-in folder, marks contract assemblies and deploys plug-ins to the host's plug-in directory.</Description>
     <PackageTags>$(PackageTags);msbuild;sdk</PackageTags>

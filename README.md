@@ -6,8 +6,7 @@ A plug-in framework for modern .NET. Plug-ins are loaded at run time into their 
 `AssemblyLoadContext`s and can be **fully unloaded**, assemblies included. Plug-ins can use each
 other directly through interfaces, without RPC.
 
-> Status: early development, not yet published on nuget.org. The packages target .NET 10 and
-> .NET 11.
+> Status: early development, not yet published on nuget.org. The packages target .NET 11.
 
 ## Getting started
 
@@ -160,12 +159,11 @@ full trust inside the host process. Only load plug-ins you trust.
 | `tests/Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
 | `tests/PackageSmoke` | End-to-end test of the packed NuGet packages: plug-ins built with the SDK, loaded and unloaded by a host |
 | `eng/pack.sh` | Packs all four packages into `artifacts/packages` |
-| `.github/workflows` | `ci.yml` (tests on Linux and Windows with .NET 10 and 11, packs, smoke-tests), `publish.yml` (release to nuget.org on a `v*` tag, see [docs/releasing.md](docs/releasing.md)) |
+| `.github/workflows` | `ci.yml` (tests on Linux and Windows with .NET 11, packs, smoke-tests), `publish.yml` (release to nuget.org on a `v*` tag, see [docs/releasing.md](docs/releasing.md)) |
 
 ```sh
-dotnet test                                      # .NET 10 SDK
-dotnet test -p:SplicerTfm=net11.0                # .NET 11 SDK
-eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"   # packages, needs the .NET 11 SDK
+dotnet test                                      # .NET 11 SDK
+eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"   # packages
 ```
 
 See [CLAUDE.md](CLAUDE.md) for the coding rules and [CHANGELOG.md](CHANGELOG.md) for the changes

@@ -3,11 +3,10 @@
 # EByte.Splicer from artifacts/packages, checks the plug-in folders, then loads, uses and unloads
 # the plug-ins.
 #
-# Usage: tests/PackageSmoke/run.sh <package version> [target framework, default net10.0]
+# Usage: tests/PackageSmoke/run.sh <package version>
 set -euo pipefail
 
 version="${1:?package version required, e.g. 0.2.0-ci.1}"
-tfm="${2:-net10.0}"
 cd "$(dirname "$0")"
 
 rm -rf obj/plugins obj/packages ./*/bin ./*/obj
@@ -15,7 +14,7 @@ rm -rf obj/plugins obj/packages ./*/bin ./*/obj
 printf '{\n  "msbuild-sdks": {\n    "EByte.Splicer.Sdk": "%s"\n  }\n}\n' "$version" > global.json
 
 # The plug-ins get the Abstractions version baked into the SDK package; only the host is told the version.
-props=(-c Release "-p:SmokePackageVersion=$version" "-p:SmokeTfm=$tfm")
+props=(-c Release "-p:SmokePackageVersion=$version")
 dotnet build Smoke.Greeter/Smoke.Greeter.csproj "${props[@]}"
 dotnet build Smoke.Shouter/Smoke.Shouter.csproj "${props[@]}"
 dotnet build Smoke.Host/Smoke.Host.csproj "${props[@]}"
@@ -36,4 +35,4 @@ reject Smoke.Shouter/Smoke.Greeter.Contracts.dll
 reject Smoke.Shouter/Smoke.HostBase.dll
 [[ $failed == 0 ]] || { echo "Plug-in folders are wrong:"; ls -R obj/plugins; exit 1; }
 
-dotnet "Smoke.Host/bin/Release/$tfm/Smoke.Host.dll" obj/plugins
+dotnet "Smoke.Host/bin/Release/net11.0/Smoke.Host.dll" obj/plugins
