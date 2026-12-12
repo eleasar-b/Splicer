@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Splicer.AspNetCore;
 
 /// <summary>Counts the requests that are running in one plug-in's endpoints and waits for them to end.</summary>
@@ -51,17 +49,6 @@ internal sealed class InFlightRequests
             _drained.TrySetResult();
         }
 
-        var clock = Stopwatch.StartNew();
-        while (Volatile.Read(ref _count) > 0)
-        {
-            if (timeout != Timeout.InfiniteTimeSpan && clock.Elapsed >= timeout)
-            {
-                return false;
-            }
-
-            Thread.Sleep(5);
-        }
-
-        return true;
+        return _drained.Task.Wait(timeout);
     }
 }

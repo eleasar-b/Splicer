@@ -1,18 +1,14 @@
-using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 
 namespace Faulty;
 
 /// <summary>Fails where <see cref="FaultSwitches"/> says, and registers a service that can only be disposed asynchronously.</summary>
-public sealed class FaultyPlugin : PluginBase
+public sealed class FaultyPlugin : PluginBase<AsyncOnlyService>
 {
-    /// <inheritdoc />
-    public override void ConfigureServices(IServiceCollection services) => services.AddSingleton<AsyncOnlyService>();
-
     /// <inheritdoc />
     public override void OnStarted(IServiceProvider services)
     {
-        services.GetRequiredService<AsyncOnlyService>();
+        base.OnStarted(services);
         if (FaultSwitches.ThrowOnStarted)
         {
             throw new InvalidOperationException("Faulty failed to start.");

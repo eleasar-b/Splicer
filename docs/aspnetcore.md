@@ -83,10 +83,13 @@ Service types built on plug-in types, such as `ILogger<TodosController>` or
 the plug-in in memory. The plug-in's container builds them if the host exposes the open generic
 type (`ExposeHostService(typeof(ILogger<>))`; `AddPluginControllers` does that for logging).
 
-ASP.NET Core's own services, and options of ASP.NET Core types such as `IOptions<JsonOptions>`, are
-taken from the host first, so a plug-in that calls `AddOptions()` or `AddLogging()` does not hide
-the application's settings. `IServiceScopeFactory` stays the plug-in's own, so that scopes created
-during a request can resolve the plug-in's services.
+Everything else comes from the plug-in's container first and from the host's second, so what a
+plug-in registers itself wins, ASP.NET Core services included (for example its own
+`IAuthorizationHandler`s). The exception are options of ASP.NET Core types such as
+`IOptions<JsonOptions>`: they come from the host unless the plug-in configures them itself
+(`Configure<JsonOptions>(...)`), so a plug-in that calls `AddOptions()` does not hide the
+application's settings with defaults. A plug-in that calls `AddLogging()` gets its own logger
+factory without the host's providers; use the forwarded `ILogger<T>` instead.
 
 ## Security
 

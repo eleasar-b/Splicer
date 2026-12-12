@@ -16,6 +16,7 @@ public sealed class SlowController : ControllerBase
     {
         SlowRequests.Started.Release();
         await Task.Delay(milliseconds, HttpContext.RequestAborted);
+        SlowRequests.Finished.Release();
         return $"Waited {milliseconds} ms";
     }
 }

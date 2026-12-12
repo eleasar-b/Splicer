@@ -21,8 +21,10 @@
       SplicerShared="true"         On a ProjectReference or PackageReference whose assemblies come
                                    from the host or from another plug-in at run time (host
                                    contracts, other plug-ins' contracts). The reference is used for
-                                   compiling only; its files, and those of its own dependencies,
-                                   are not copied into the plug-in folder.
+                                   compiling only; its files, and those of its package
+                                   dependencies, are not copied into the plug-in folder. The project
+                                   references of a shared project are not followed: mark them as
+                                   shared too.
 
     This file is imported right after the project file. Set these properties and item metadata in
     the project file or in Directory.Build.props; Directory.Build.targets is imported too late.
@@ -46,7 +48,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- ExcludeAssets="runtime" also keeps the shared project's own package and project dependencies out -->
+    <!-- ExcludeAssets="runtime" also keeps the shared project's package dependencies out; its project
+         references come in as transitive project references and must be listed as shared themselves -->
     <ProjectReference Update="@(ProjectReference->WithMetadataValue('SplicerShared', 'true'))" Private="false" ExcludeAssets="runtime" />
     <SplicerSharedPackage Include="@(PackageReference->WithMetadataValue('SplicerShared', 'true'))" />
   </ItemGroup>

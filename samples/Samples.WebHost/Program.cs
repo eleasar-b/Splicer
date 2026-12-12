@@ -1,6 +1,6 @@
 // A web API that plug-ins extend at run time.
 //
-//   dotnet run --project samples/Samples.WebHost   (Development environment: maps the /plugins endpoints)
+//   dotnet run --project samples/Samples.WebHost   (launchSettings.json selects Development, which maps /plugins)
 //   curl localhost:5000/todos                      -> [] (appsettings.json loads TodoApi at start)
 //   curl -X DELETE localhost:5000/plugins/TodoApi  -> unloads it and reports whether it left memory
 //   curl localhost:5000/todos                      -> 404

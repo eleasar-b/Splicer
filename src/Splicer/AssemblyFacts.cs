@@ -17,4 +17,13 @@ internal sealed record AssemblyFacts(
 {
     /// <summary>Gets the assembly's simple name.</summary>
     public string Name => Identity.Name;
+
+    /// <summary>Gets the full names of the classes that implement <see cref="IPlugin"/>, abstract ones included.</summary>
+    public IReadOnlySet<string> PluginBaseTypes { get; init; } = new HashSet<string>();
+
+    /// <summary>
+    /// Gets the base classes from other assemblies of public, non-abstract classes that do not implement
+    /// <see cref="IPlugin"/> on their own, as (assembly name, full type name).
+    /// </summary>
+    public IReadOnlyList<(string Assembly, string Type)> ExternalBases { get; init; } = [];
 }

@@ -21,26 +21,12 @@ internal static class PluginPaths
            && (directory[root.Length] == Path.DirectorySeparatorChar || directory[root.Length] == Path.AltDirectorySeparatorChar);
 
     /// <summary>
-    /// Returns the full path without a trailing separator. If the folder itself is a symbolic link,
-    /// its final target is returned.
+    /// Returns the full path without a trailing separator. Symbolic links are deliberately not
+    /// resolved: the path stays the one the caller gave, so a switched link is followed on reload and
+    /// a symlinked root still contains its plug-in folders.
     /// </summary>
     /// <param name="directory">The folder.</param>
     /// <returns>The normalized path.</returns>
     public static string Normalize(string directory)
-    {
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
-        try
-        {
-            if (new DirectoryInfo(full).ResolveLinkTarget(returnFinalTarget: true) is { } target)
-            {
-                full = Path.TrimEndingDirectorySeparator(target.FullName);
-            }
-        }
-        catch (IOException)
-        {
-            // A broken link is reported later as a missing folder.
-        }
-
-        return full;
-    }
+        => Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
 }

@@ -2,7 +2,7 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
   <!-- Plug-in and contract projects use the build logic of EByte.Splicer.Sdk straight from the
-       source tree (imported here and in Directory.Build.targets). Outside this repository they
+       source tree (imported here). Outside this repository they
        would use <Project Sdk="EByte.Splicer.Sdk/<version>">. Samples.HostContracts and
        Samples.WebHost belong to the host and are plain projects. -->
   <PropertyGroup>

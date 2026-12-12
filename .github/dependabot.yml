@@ -1,4 +1,4 @@
-# Keeps the GitHub Actions up to date, including actions pinned to a commit SHA.
+# Keeps the GitHub Actions and the NuGet packages up to date. The actions are pinned by version tag.
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -19,16 +19,15 @@ namespace Splicer.AspNetCore;
 /// </summary>
 internal sealed partial class PluginControllerManager : IDisposable
 {
-    private readonly Lock _gate = new();
+    private readonly Lock _gate = new(); // guards _plugins; Apply takes it inside MVC's rebuild
+    private readonly Lock _partsGate = new(); // serializes changes to the parts with MVC's rebuild
     private readonly Dictionary<Assembly, PluginRequests> _plugins = [];
     private readonly PluginHost _host;
     private readonly ApplicationPartManager _parts;
     private readonly PluginActionDescriptorChangeProvider _changes;
     private readonly PluginControllerOptions _options;
     private readonly ILogger _logger;
-    private readonly IDisposable? _mvcHotReload;
-    private readonly MvcCaches _mvcCaches;
-    private readonly CancellationTokenSource _stopping = new();
+    private readonly PluginCacheCleanup _cleanup;
     private bool _attached;
 
     /// <summary>Initializes a new instance.</summary>
@@ -51,8 +50,7 @@ internal sealed partial class PluginControllerManager : IDisposable
         _changes = changes;
         _options = options;
         _logger = logger;
-        _mvcHotReload = HotReloadCaches.CreateMvcHotReloadService(hostServices);
-        _mvcCaches = new MvcCaches(hostServices);
+        _cleanup = new PluginCacheCleanup(hostServices, logger);
     }
 
     /// <summary>Gets the conventions for all plug-in controllers.</summary>
@@ -76,7 +74,7 @@ internal sealed partial class PluginControllerManager : IDisposable
             _attached = true;
         }
 
-        WarnAboutMissingCacheTargets();
+        _cleanup.WarnAboutMissingTargets();
 
         // MVC reads the application parts lazily on request threads, without a lock. Building the
         // actions now means that later changes are only read by the rebuild that NotifyChanged runs
@@ -100,9 +98,7 @@ internal sealed partial class PluginControllerManager : IDisposable
     {
         _host.PluginLoaded -= OnPluginLoaded;
         _host.PluginUnloading -= OnPluginUnloading;
-        _stopping.Cancel();
-        _stopping.Dispose();
-        _mvcHotReload?.Dispose();
+        _cleanup.Dispose();
     }
 
     /// <summary>Checks whether an assembly contains controllers, the way MVC finds them.</summary>
@@ -133,18 +129,20 @@ internal sealed partial class PluginControllerManager : IDisposable
                 return;
             }
 
-            lock (_gate)
+            lock (_partsGate)
             {
-                if (!_plugins.TryAdd(assembly, new PluginRequests(pluginId, services)))
+                lock (_gate)
                 {
-                    return;
+                    if (!_plugins.TryAdd(assembly, new PluginRequests(pluginId, services)))
+                    {
+                        return;
+                    }
                 }
 
-                _parts.ApplicationParts.Add(new AssemblyPart(assembly));
                 added = assembly;
+                _parts.ApplicationParts.Add(new AssemblyPart(assembly));
+                _changes.NotifyChanged();
             }
-
-            _changes.NotifyChanged();
 
             // Attach adds the plug-ins it found outside the host's lock; one of them may have been
             // unloaded in the meantime, before its entry existed. The host's lock orders this check
@@ -157,12 +155,16 @@ internal sealed partial class PluginControllerManager : IDisposable
         catch (Exception ex)
         {
             // The plug-in stays loaded; failing here would break loading the plug-ins after it.
-            if (added is not null && Detach(added) is not null)
+            if (added is not null)
             {
-                Step("NotifyChanged", _changes.NotifyChanged);
+                Detach(added);
             }
 
-            LogAddFailed(_logger, ex, pluginId);
+            // A plug-in that was unloaded while it was added is no error.
+            if (_host.IsLoaded(pluginId))
+            {
+                LogAddFailed(_logger, ex, pluginId);
+            }
         }
     }
 
@@ -170,41 +172,41 @@ internal sealed partial class PluginControllerManager : IDisposable
     /// Removes a plug-in's controllers, drains its requests and cleans the caches. Runs inside the
     /// host's unload, so nothing here may throw: each step logs its own failure.
     /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void Remove(string pluginId)
     {
-        PluginRequests? plugin;
+        Assembly? assembly;
         lock (_gate)
         {
-            var assembly = _plugins.FirstOrDefault(p => p.Value.PluginId == pluginId).Key;
-            plugin = assembly is null ? null : Detach(assembly);
+            assembly = _plugins.FirstOrDefault(p => p.Value.PluginId == pluginId).Key;
         }
 
-        if (plugin is null)
+        if (assembly is null || Detach(assembly) is not { } plugin)
         {
             return;
         }
 
-        // MVC rebuilds its actions and endpoints right away; new requests get 404.
-        Step("NotifyChanged", _changes.NotifyChanged);
         var drained = plugin.InFlight.Drain(_options.DrainTimeout);
-        RemovePluginTypesFromCaches();
-        if (!drained)
-        {
-            // The requests that are still running fill the caches again; clean up once they are done.
-            LogDrainTimeout(_logger, pluginId, plugin.InFlight.Count, _options.DrainTimeout);
-            _ = CleanUpAfterRequestsAsync(plugin.InFlight);
-        }
+        _cleanup.AfterUnload(pluginId, plugin.InFlight, drained, _options.DrainTimeout);
     }
 
-    /// <summary>Removes a plug-in's entry and application part.</summary>
+    /// <summary>
+    /// Removes a plug-in's entry and application part. MVC rebuilds its actions and endpoints right
+    /// away; new requests to the plug-in get 404.
+    /// </summary>
     /// <returns>The removed entry, or null if there was none.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private PluginRequests? Detach(Assembly assembly)
     {
-        lock (_gate)
+        lock (_partsGate)
         {
-            if (!_plugins.Remove(assembly, out var plugin))
+            PluginRequests? plugin;
+            lock (_gate)
             {
-                return null;
+                if (!_plugins.Remove(assembly, out plugin))
+                {
+                    return null;
+                }
             }
 
             foreach (var part in _parts.ApplicationParts.OfType<AssemblyPart>().Where(p => p.Assembly == assembly).ToList())
@@ -212,39 +214,8 @@ internal sealed partial class PluginControllerManager : IDisposable
                 _parts.ApplicationParts.Remove(part);
             }
 
+            _cleanup.Step("NotifyChanged", _changes.NotifyChanged);
             return plugin;
-        }
-    }
-
-    private async Task CleanUpAfterRequestsAsync(InFlightRequests inFlight)
-    {
-        try
-        {
-            await inFlight.Drained.WaitAsync(_stopping.Token).ConfigureAwait(false);
-            RemovePluginTypesFromCaches();
-        }
-        catch (OperationCanceledException)
-        {
-            // The application is shutting down.
-        }
-    }
-
-    private void RemovePluginTypesFromCaches()
-    {
-        FrameworkCaches.RemovePluginTypes(LogCleanupFailed);
-        Step("MVC caches", _mvcCaches.Clear);
-    }
-
-    private void Step(string name, Action step) => FrameworkCaches.Run(name, step, LogCleanupFailed);
-
-    private void LogCleanupFailed(string step, Exception ex) => LogCleanupFailed(_logger, ex, step);
-
-    private void WarnAboutMissingCacheTargets()
-    {
-        var missing = FrameworkCaches.MissingTargets().Concat(_mvcCaches.MissingTargets()).ToList();
-        if (missing.Count > 0)
-        {
-            LogMissingCacheTargets(_logger, string.Join(", ", missing));
         }
     }
 
@@ -285,15 +256,6 @@ internal sealed partial class PluginControllerManager : IDisposable
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Cleaning up after a plug-in failed in step '{Step}'. The plug-in may stay in memory.")]
-    private static partial void LogCleanupFailed(ILogger logger, Exception exception, string step);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Splicer cannot find these framework caches in this ASP.NET Core version: {Targets}. Unloaded plug-ins may stay in memory.")]
-    private static partial void LogMissingCacheTargets(ILogger logger, string targets);
-
     [LoggerMessage(Level = LogLevel.Error, Message = "The controllers of plug-in '{PluginId}' could not be added. The plug-in stays loaded without them.")]
     private static partial void LogAddFailed(ILogger logger, Exception exception, string pluginId);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Plug-in '{PluginId}' is unloaded while {Count} request(s) are still running after {Timeout}. It stays in memory until they end.")]
-    private static partial void LogDrainTimeout(ILogger logger, string pluginId, int count, TimeSpan timeout);
 }

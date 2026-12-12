@@ -31,7 +31,7 @@ internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolv
     public IExtensions<T> CreateForHost<T>()
         where T : class
     {
-        if (AssemblyLoadContext.GetLoadContext(typeof(T).Assembly)?.IsCollectible == true)
+        if (ComesFromPlugin(typeof(T)))
         {
             throw new ArgumentException(
                 $"{typeof(T).FullName} comes from a plug-in. The host can only watch extension points from shared assemblies.",
@@ -40,6 +40,12 @@ internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolv
 
         return new ExtensionSet<T>(this);
     }
+
+    /// <summary>Checks a type, its generic arguments and its element type for collectible assemblies.</summary>
+    private static bool ComesFromPlugin(Type type)
+        => AssemblyLoadContext.GetLoadContext(type.Assembly)?.IsCollectible == true
+           || (type.HasElementType && ComesFromPlugin(type.GetElementType()!))
+           || (type.IsConstructedGenericType && type.GenericTypeArguments.Any(ComesFromPlugin));
 
     /// <summary>Starts sending notifications to a subscriber.</summary>
     /// <param name="subscriber">The subscriber.</param>

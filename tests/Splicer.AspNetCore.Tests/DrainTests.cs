@@ -10,7 +10,7 @@ public sealed class DrainTests
     /// <summary>Sends a slow request and waits until it has reached the controller, so it is surely in flight.</summary>
     private static async Task<Task<(int Status, string Body)>> StartSlowRequestAsync(WebTestHost web, int milliseconds)
     {
-        while (SlowRequests.Started.Wait(0))
+        while (SlowRequests.Started.Wait(0) || SlowRequests.Finished.Wait(0))
         {
             // Forget the requests that have already finished.
         }
@@ -32,7 +32,7 @@ public sealed class DrainTests
         var request = await StartSlowRequestAsync(web, 1000);
         var result = await Task.Run(() => web.Plugins.Unload("SlowApi"));
 
-        Assert.True(request.IsCompleted, "Unload returned before the request had finished.");
+        Assert.True(SlowRequests.Finished.Wait(0), "Unload returned before the request had finished.");
         Assert.Equal((200, "Waited 1000 ms"), await request);
         Assert.Equal(404, (await web.GetAsync("/slow/0")).Status);
         await LeakAssert.CollectedAsync(result);
@@ -52,7 +52,7 @@ public sealed class DrainTests
         var result = await Task.Run(() => web.Plugins.Unload("SlowApi"));
         clock.Stop();
 
-        Assert.False(request.IsCompleted);
+        Assert.False(SlowRequests.Finished.Wait(0), "Unload waited for the request.");
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Unload took {clock.Elapsed}.");
         Assert.Equal((200, "Waited 5000 ms"), await request);
         await LeakAssert.CollectedAsync(result);
