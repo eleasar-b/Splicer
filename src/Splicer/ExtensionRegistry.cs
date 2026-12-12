@@ -76,7 +76,7 @@ internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolv
         List<IExtensionSubscriber> affected;
         lock (_gate)
         {
-            affected = _subscribers.Where(s => plugin.OwnServiceTypes.Contains(s.ServiceType)).ToList();
+            affected = _subscribers.Where(s => plugin.Registers(s.ServiceType)).ToList();
         }
 
         var errors = new List<Exception>();

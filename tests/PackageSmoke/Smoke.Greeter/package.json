@@ -1,0 +1,7 @@
+{
+  "name": "smoke-greeter",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

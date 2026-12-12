@@ -79,8 +79,12 @@ with the key `TodoApi` becomes `/api/todoapi/todos`.
 
 - Keys are written in lower case in URLs and in generated links (`CreatedAtAction`, `LinkGenerator`).
   Routing ignores case, so `/api/TodoApi/todos` works as well.
-- Absolute routes (`[HttpGet("/health")]`, `~/health`) are put below the prefix too
-  (`/api/todoapi/health`): a plug-in cannot leave its namespace.
+- Absolute routes (`[HttpGet("/health")]`, `~/health`, `/~/health`) are put below the prefix too
+  (`/api/todoapi/health`), so that plug-ins do not collide with each other or with the host by
+  accident.
+- The prefix prevents accidental collisions; it is **not a security boundary**. A plug-in can still
+  change its routes afterwards, for example with its own attribute conventions on a controller,
+  which MVC applies after Splicer's, and so take over a host route. See [Security](#security).
 - The prefix must contain `[plugin]`, otherwise plug-ins could collide again:
   `AddPluginControllers(o => o.RoutePrefix = "plugins/[plugin]/api")`.
 - The key may change between versions of a plug-in, and with it its URLs. Clients that must not
@@ -143,7 +147,13 @@ Load only plug-ins you trust. In particular, a plug-in controller can
 
 - add endpoints in other ways than controllers (for example middleware it registers through host
   services), which the route prefix does not cover, and
-- carry `[AllowAnonymous]`, which overrides `RequireAuthorization()` on `MapPluginControllers()`.
+- carry `[AllowAnonymous]`, which overrides `RequireAuthorization()` on `MapPluginControllers()`,
+- change its routes after Splicer has put them below the prefix (for example with an attribute that
+  implements `IControllerModelConvention`), so the prefix is no namespace guarantee.
+
+`MapPluginControllers().RequireAuthorization()` protects the controllers only. The plug-in files
+under `/apps/...` are a separate endpoint: protect them with `MapPluginStaticFiles().RequireAuthorization()`
+or the fallback policy.
 
 To require authentication for every endpoint unless it opts out, set
 `AuthorizationOptions.FallbackPolicy`. Protect the endpoints that load and unload plug-ins like any other

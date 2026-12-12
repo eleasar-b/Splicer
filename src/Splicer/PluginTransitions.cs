@@ -29,7 +29,7 @@ internal sealed class PluginTransitions(
     {
         var loaded = new List<PluginDescriptor>();
         var failures = new List<string>();
-        var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failed = new HashSet<string>(PluginKeyFormat.Comparer);
         foreach (var step in plan)
         {
             if (step.DependencyKeys.FirstOrDefault(failed.Contains) is { } failedDependency)

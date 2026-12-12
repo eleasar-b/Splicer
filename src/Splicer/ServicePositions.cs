@@ -6,7 +6,8 @@ namespace Splicer;
 /// Maps registrations to the instances <see cref="ServiceProviderServiceExtensions.GetServices"/>
 /// returns. For a closed generic type such as <c>IFoo&lt;int&gt;</c>, Microsoft DI also returns the
 /// instances of an open <c>IFoo&lt;&gt;</c> registration, in registration order, so positions are
-/// counted over all matching registrations, not only the closed ones.
+/// counted over all matching registrations, not only the closed ones. An open registration whose
+/// implementation's constraints do not fit the type arguments is skipped, as Microsoft DI does.
 /// </summary>
 internal static class ServicePositions
 {
@@ -18,8 +19,23 @@ internal static class ServicePositions
     {
         var definition = serviceType.IsConstructedGenericType ? serviceType.GetGenericTypeDefinition() : null;
         return descriptors
-            .Where(d => !d.IsKeyedService && (d.ServiceType == serviceType || d.ServiceType == definition))
+            .Where(d => !d.IsKeyedService
+                        && (d.ServiceType == serviceType || (d.ServiceType == definition && Fits(d, serviceType.GenericTypeArguments))))
             .ToList();
+    }
+
+    /// <summary>Checks whether an open generic registration can be closed over the type arguments.</summary>
+    private static bool Fits(ServiceDescriptor openGeneric, Type[] arguments)
+    {
+        try
+        {
+            openGeneric.ImplementationType?.MakeGenericType(arguments);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false; // a constraint is violated
+        }
     }
 
     /// <summary>Resolves all instances of a type, one per matching registration.</summary>

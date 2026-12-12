@@ -7,17 +7,28 @@ namespace Splicer.Tests;
 /// <summary>Writes minimal plug-in assemblies with a chosen <see cref="SplicerPluginAttribute"/>, for tests of the plug-in identity.</summary>
 internal static class PluginEmitter
 {
-    /// <summary>Writes <c>{root}/{name}/{name}.dll</c>, version 1.2.3.0, with an empty plug-in class.</summary>
+    /// <summary>
+    /// Writes <c>{root}/{name}/{name}.dll</c>, version 1.2.3.0, with a plug-in class whose services
+    /// come from <see cref="EmittedPluginServices"/>.
+    /// </summary>
     /// <param name="root">The folder that holds the plug-in folders.</param>
     /// <param name="name">The assembly and folder name.</param>
     /// <param name="identity">The assembly's <see cref="SplicerPluginAttribute"/>, or null for none.</param>
+    /// <param name="informationalVersion">The assembly's informational version, or null for none.</param>
     /// <returns>The plug-in folder.</returns>
-    public static string Emit(string root, string name, CustomAttributeBuilder? identity)
+    public static string Emit(string root, string name, CustomAttributeBuilder? identity, string? informationalVersion = null)
     {
         var assembly = new PersistedAssemblyBuilder(new AssemblyName(name) { Version = new Version(1, 2, 3, 0) }, typeof(object).Assembly);
         if (identity is not null)
         {
             assembly.SetCustomAttribute(identity);
+        }
+
+        if (informationalVersion is not null)
+        {
+            assembly.SetCustomAttribute(new CustomAttributeBuilder(
+                typeof(AssemblyInformationalVersionAttribute).GetConstructor([typeof(string)])!,
+                [informationalVersion]));
         }
 
         var type = assembly.DefineDynamicModule(name)
@@ -28,7 +39,10 @@ internal static class PluginEmitter
             MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig | MethodAttributes.NewSlot,
             typeof(void),
             [typeof(IServiceCollection)]);
-        configure.GetILGenerator().Emit(OpCodes.Ret);
+        var il = configure.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Call, typeof(EmittedPluginServices).GetMethod(nameof(EmittedPluginServices.Configure))!);
+        il.Emit(OpCodes.Ret);
         type.CreateType();
 
         var directory = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
@@ -41,7 +55,7 @@ internal static class PluginEmitter
     /// <param name="key">The key argument.</param>
     /// <param name="named">Named arguments, by property name.</param>
     /// <returns>The attribute builder.</returns>
-    public static CustomAttributeBuilder Identity(string id, string key, params (string Name, string Value)[] named)
+    public static CustomAttributeBuilder Identity(string id, string? key, params (string Name, string Value)[] named)
     {
         var type = typeof(SplicerPluginAttribute);
         return new CustomAttributeBuilder(

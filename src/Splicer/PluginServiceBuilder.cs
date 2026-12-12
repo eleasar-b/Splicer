@@ -79,21 +79,20 @@ internal sealed class PluginServiceBuilder
 
     /// <summary>
     /// Creates the exposed host singletons now, while the host is created, so the host's container
-    /// disposes them after the host. One that fails is created again on the first load that needs it.
+    /// disposes them after the host and loads do not create them again. One that fails is created
+    /// again on each load that needs it.
     /// </summary>
     private void CreateHostSingletons()
     {
-        foreach (var type in _hostDescriptors.Where(d => !d.ServiceType.IsGenericTypeDefinition).Select(d => d.ServiceType).Distinct())
+        var types = _hostDescriptors
+            .Where(d => !d.ServiceType.IsGenericTypeDefinition && d.Lifetime == ServiceLifetime.Singleton && d.ImplementationInstance is null)
+            .Select(d => d.ServiceType)
+            .Distinct();
+        foreach (var type in types)
         {
-            var matching = ServicePositions.Matching(_allHostDescriptors, type);
-            if (matching.Any(d => d.Lifetime != ServiceLifetime.Singleton))
-            {
-                continue;
-            }
-
             try
             {
-                if (ServicePositions.Resolve(_hostProvider!, type, matching) is { } instances)
+                if (SnapshotSingletons(_hostProvider!, type, ServicePositions.Matching(_allHostDescriptors, type)) is { } instances)
                 {
                     _hostSingletons[type] = instances;
                 }

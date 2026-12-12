@@ -52,9 +52,14 @@ public sealed partial class TodosController(TodoStore store, ILogger<TodosContro
         return new { plugin = plugin.Key, request = stamp.Number };
     }
 
-    /// <summary>An absolute route: it still ends up below the plug-in's route prefix, at <c>api/todoapi/health</c>.</summary>
+    /// <summary>
+    /// Absolute routes in all spellings: they still end up below the plug-in's route prefix, such as
+    /// <c>api/todoapi/health</c>.
+    /// </summary>
     /// <returns>Always "ok".</returns>
     [HttpGet("/health")]
+    [HttpGet("~/health-app")]
+    [HttpGet("/~/health-root")]
     public ActionResult<string> Health() => Ok("ok");
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Request {Number} served by plug-in {PluginKey}")]

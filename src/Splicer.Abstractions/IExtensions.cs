@@ -23,6 +23,9 @@ public interface IExtensions<T>
     event EventHandler<ExtensionsChangedEventArgs>? Changed;
 
     /// <summary>Gets a snapshot of all current implementations, in plug-in load order.</summary>
-    /// <returns>The implementations. Use them right away; do not store the list.</returns>
+    /// <returns>
+    /// The implementations. Use them right away; do not store the list. Transient and scoped
+    /// instances are created for this call and are yours to dispose.
+    /// </returns>
     IReadOnlyList<T> GetAll();
 }

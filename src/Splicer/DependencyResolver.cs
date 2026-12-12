@@ -38,7 +38,7 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         var dependencies = candidates.ToDictionary(
             c => c.Key,
             c => FindDependencies(c, exporters),
-            StringComparer.OrdinalIgnoreCase);
+            PluginKeyFormat.Comparer);
 
         return SortTopologically(candidates, dependencies);
     }
@@ -79,7 +79,7 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
     {
         foreach (var contract in plugin.Exports)
         {
-            if (exporters.TryGetValue(contract.Name, out var other) && !string.Equals(other.Key, plugin.Key, StringComparison.OrdinalIgnoreCase))
+            if (exporters.TryGetValue(contract.Name, out var other) && !PluginKeyFormat.Comparer.Equals(other.Key, plugin.Key))
             {
                 throw new PluginException(
                     $"Both '{other.Key}' and '{plugin.Key}' ship the contract assembly '{contract.Name}'. " +
@@ -103,13 +103,13 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         {
             if (exporters.TryGetValue(reference.Name, out var exporter))
             {
-                if (string.Equals(exporter.Key, plugin.Key, StringComparison.OrdinalIgnoreCase))
+                if (PluginKeyFormat.Comparer.Equals(exporter.Key, plugin.Key))
                 {
                     continue;
                 }
 
                 CheckVersion(plugin, reference, exporter);
-                if (!dependencies.Contains(exporter.Key, StringComparer.OrdinalIgnoreCase))
+                if (!dependencies.Contains(exporter.Key, PluginKeyFormat.Comparer))
                 {
                     dependencies.Add(exporter.Key);
                 }
@@ -178,9 +178,9 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         IReadOnlyList<PluginDescriptor> candidates,
         Dictionary<string, List<string>> dependencies)
     {
-        var byKey = candidates.ToDictionary(c => c.Key, StringComparer.OrdinalIgnoreCase);
+        var byKey = candidates.ToDictionary(c => c.Key, PluginKeyFormat.Comparer);
         var order = new List<PlannedLoad>();
-        var finished = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase); // false = visiting
+        var finished = new Dictionary<string, bool>(PluginKeyFormat.Comparer); // false = visiting
 
         void Visit(PluginDescriptor plugin)
         {

@@ -1,4 +1,5 @@
-# Keeps the GitHub Actions and the NuGet packages up to date. The actions are pinned by version tag.
+# Keeps the GitHub Actions and the NuGet packages up to date. The actions are pinned by commit SHA
+# (with the version as a comment), which Dependabot updates too.
 version: 2
 updates:
   - package-ecosystem: github-actions

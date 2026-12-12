@@ -37,6 +37,30 @@
   the message contains the full exception text.
 - A failed start no longer stops `LoadAll` or `Reload`: only the failed plug-in and the plug-ins that
   depend on it stay unloaded, the others are loaded. The `PluginException` is thrown at the end.
+- A plug-in folder with two files that contain the same assembly (such as a `MyPlugin.old.dll`
+  backup) is rejected with a `PluginException` that names both files.
+- `Icon` and `FrontendEntry` must not contain `%`, `?`, `#` or `:`.
+- `PluginDescriptor.Version` drops the build metadata (`+<commit>`) of the informational version.
+- `PluginHost.GetService<T>()` resolves from a new scope of the plug-in's container, like
+  `GetServices` and `IExtensions<T>.GetAll`: transient and scoped instances are the caller's to dispose.
+- `EByte.Splicer.Sdk` copies `wwwroot` with its own targets instead of `Content` items, so a
+  plug-in's web files no longer flow into projects that reference the plug-in project.
+
+### Fixed
+
+- `LoadAll` skips loaded folders by folder instead of by key, so a new release that changed its key
+  no longer stops it.
+- Host services: an open generic whose constraints do not fit no longer stops a closed registration
+  of the same service from being forwarded; a host singleton with a transient of the same service
+  type is created once instead of on every load.
+- `IExtensions<T>` and `GetServices` find plug-ins that register an open generic (`IHandler<>`).
+- `PluginWatcher` reloads a plug-in when a whole subfolder is moved in or out, and no longer
+  overflows the stack when it restarts while its root folder is missing.
+- ASP.NET Core: absolute routes written `/~/x` stay below the route prefix; unloading no longer
+  clears the runtime's reflection caches (over 100 ms per unload); a static file that cannot be
+  opened gives 404 instead of 500.
+- `EByte.Splicer.Sdk`: `node_modules` is no longer compiled, and a multi-targeted plug-in runs
+  `npm run build` once instead of once per framework in parallel.
 
 ## 0.1.0
 

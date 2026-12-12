@@ -6,9 +6,10 @@ namespace Splicer.AspNetCore;
 
 /// <summary>
 /// Puts every plug-in controller's routes below the plug-in's own prefix, such as
-/// <c>api/ebyte.postgres/</c>, so that plug-ins cannot collide with each other or with the host.
-/// Absolute routes (<c>/x</c>, <c>~/x</c>) are put below the prefix as well. MVC applies the
-/// convention whenever it rebuilds its actions.
+/// <c>api/ebyte.postgres/</c>, so that plug-ins do not collide with each other or with the host by
+/// accident. Absolute routes (<c>/x</c>, <c>~/x</c>, <c>/~/x</c>) are put below the prefix as well.
+/// MVC applies the convention whenever it rebuilds its actions. It is no security boundary: MVC
+/// applies a controller's own conventions afterwards, and they can change its routes again.
 /// </summary>
 /// <param name="template">The prefix template with the <c>[plugin]</c> placeholder.</param>
 /// <param name="findKey">Gets the key of the loaded plug-in that an assembly belongs to, or null for other assemblies.</param>
@@ -62,7 +63,7 @@ internal sealed class PluginRoutePrefixConvention(string template, Func<Assembly
         foreach (var selector in selectors)
         {
             var route = selector.AttributeRouteModel!;
-            var relative = new AttributeRouteModel(route) { Template = route.Template?.TrimStart('~').TrimStart('/') };
+            var relative = new AttributeRouteModel(route) { Template = route.Template?.TrimStart('~', '/') };
             var combined = AttributeRouteModel.CombineAttributeRouteModel(prefix, relative)!;
             if (keepAbsolute)
             {

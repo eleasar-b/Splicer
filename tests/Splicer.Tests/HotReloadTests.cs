@@ -46,7 +46,7 @@ public sealed class HotReloadTests
         using var host = TestHost.Create();
         host.LoadAll(sandbox.Root);
         using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(200));
-        var reloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+        var reloaded = NextEvent.Of<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
 
         var dll = Path.Combine(sandbox["Greeter"], "Greeter.dll");
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
@@ -67,12 +67,12 @@ public sealed class HotReloadTests
         host.LoadAll(sandbox.Root);
         using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(200));
 
-        var loaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+        var loaded = NextEvent.Of<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
         CopyFolder(source["Shouter"], sandbox["Shouter"]);
         Assert.Equal(["Shouter"], (await loaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Key));
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
 
-        var unloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+        var unloaded = NextEvent.Of<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
         Directory.Delete(sandbox["Shouter"], recursive: true);
         var args = await unloaded.WaitAsync(s_eventTimeout);
 
@@ -89,7 +89,7 @@ public sealed class HotReloadTests
         using var host = TestHost.Create();
         host.LoadAll(sandbox.Root);
         using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(100));
-        var failed = Next<PluginReloadFailedEventArgs>(h => watcher.ReloadFailed += h);
+        var failed = NextEvent.Of<PluginReloadFailedEventArgs>(h => watcher.ReloadFailed += h);
 
         Corrupt(sandbox, "Greeter");
         var args = await failed.WaitAsync(s_eventTimeout);
@@ -107,7 +107,7 @@ public sealed class HotReloadTests
         using var host = TestHost.Create();
         host.Load(sandbox["Greeter"] + Path.DirectorySeparatorChar);
         using var watcher = new PluginWatcher(host, sandbox.Root + Path.DirectorySeparatorChar, TimeSpan.FromMilliseconds(200));
-        var reloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+        var reloaded = NextEvent.Of<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
 
         var dll = Path.Combine(sandbox["Greeter"], "Greeter.dll");
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
@@ -125,7 +125,7 @@ public sealed class HotReloadTests
         using var host = TestHost.Create();
         host.Load(sandbox["Greeter"]);
         using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(100));
-        var reloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+        var reloaded = NextEvent.Of<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
 
         await File.WriteAllTextAsync(Path.Combine(sandbox["Greeter"], "settings.json"), "{}");
         await Task.Delay(1000);
@@ -142,19 +142,12 @@ public sealed class HotReloadTests
         host.Load(sandbox["Greeter"]);
         host.PluginLoaded += (_, _) => throw new InvalidOperationException("handler failed");
         using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(100));
-        var reloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+        var reloaded = NextEvent.Of<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
 
         var dll = Path.Combine(sandbox["Greeter"], "Greeter.dll");
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
 
         Assert.Equal(["Greeter"], (await reloaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Key));
-    }
-
-    private static Task<T> Next<T>(Action<EventHandler<T>> subscribe)
-    {
-        var next = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        subscribe((_, e) => next.TrySetResult(e));
-        return next.Task;
     }
 
     private static void Corrupt(PluginSandbox sandbox, string plugin)

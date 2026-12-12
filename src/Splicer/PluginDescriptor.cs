@@ -109,11 +109,11 @@ public sealed record PluginDescriptor
 
         var folderName = Path.GetFileName(dir);
         var contracts = assemblies.Where(a => a.IsContract).ToList();
-        var main = FindMainAssembly(dir, folderName, assemblies, hasContracts: contracts.Count > 0);
         var local = assemblies.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var main = FindMainAssembly(dir, folderName, assemblies, local, hasContracts: contracts.Count > 0);
         var descriptor = main is null
-            ? new PluginDescriptor { Key = folderName, DisplayName = folderName }
-            : ReadIdentity(main);
+            ? ContractPackageIdentity(dir, folderName)
+            : PluginIdentityReader.Read(main);
 
         return descriptor with
         {
@@ -130,56 +130,6 @@ public sealed record PluginDescriptor
         };
     }
 
-    /// <summary>Reads and checks the main assembly's <see cref="SplicerPluginAttribute"/>.</summary>
-    private static PluginDescriptor ReadIdentity(AssemblyFacts main)
-    {
-        if (main.Plugin is not { } attribute)
-        {
-            throw new PluginException(
-                $"'{main.Path}' has no [assembly: SplicerPlugin] attribute. Every plug-in needs one, for example " +
-                $"[assembly: SplicerPlugin(\"{Guid.NewGuid()}\", \"{main.Name}\")] with a new GUID that never changes.");
-        }
-
-        if (!Guid.TryParse(attribute.Id, out var id) || id == Guid.Empty)
-        {
-            throw new PluginException($"'{main.Path}': the plug-in id '{attribute.Id}' is not a GUID, or it is all zeros.");
-        }
-
-        if (!PluginKeyFormat.IsValid(attribute.Key))
-        {
-            throw new PluginException(
-                $"'{main.Path}': the plug-in key '{attribute.Key}' is invalid. A key is one or more segments separated by dots, " +
-                $"each an ASCII letter followed by ASCII letters or digits, at most {PluginKeyFormat.MaxLength} characters, such as 'EByte.Postgres'.");
-        }
-
-        return new PluginDescriptor
-        {
-            Id = id,
-            Key = attribute.Key!,
-            DisplayName = string.IsNullOrWhiteSpace(attribute.DisplayName) ? attribute.Key! : attribute.DisplayName,
-            Version = attribute.Version ?? main.InformationalVersion ?? main.Identity.Version.ToString(),
-            Icon = WebPath(main, nameof(attribute.Icon), attribute.Icon),
-            FrontendEntry = WebPath(main, nameof(attribute.FrontendEntry), attribute.FrontendEntry),
-        };
-    }
-
-    /// <summary>Checks that a path from the attribute stays inside <c>wwwroot</c> and normalizes it to forward slashes.</summary>
-    private static string? WebPath(AssemblyFacts main, string name, string? path)
-    {
-        if (path is null)
-        {
-            return null;
-        }
-
-        var normalized = path.Replace('\\', '/');
-        if (normalized.Length == 0 || normalized.StartsWith('/') || Path.IsPathRooted(path) || normalized.Split('/').Any(s => s is "" or "." or ".."))
-        {
-            throw new PluginException($"'{main.Path}': {name} '{path}' must be a relative path inside wwwroot, such as 'icon.svg'.");
-        }
-
-        return normalized;
-    }
-
     /// <summary>
     /// Marks assemblies whose entry class derives from an IPlugin base class in another assembly of
     /// the same folder.
@@ -187,6 +137,14 @@ public sealed record PluginDescriptor
     // shortcut: follows one hop between assemblies; chains through three assemblies are not found.
     private static List<AssemblyFacts> ResolveFolderBases(List<AssemblyFacts> assemblies)
     {
+        // The load context resolves assemblies by name, so a second file with the same name (such as a
+        // backup copy) could never be loaded and would make it unclear which one is meant
+        if (assemblies.GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } same)
+        {
+            throw new PluginException(
+                $"Several files in the plug-in folder contain the assembly '{same.Key}': {string.Join(", ", same.Select(a => a.Path))}. Remove all but one.");
+        }
+
         var bases = assemblies.ToDictionary(a => a.Name, a => a.PluginBaseTypes, StringComparer.OrdinalIgnoreCase);
         return assemblies
             .Select(a => !a.HasPluginEntry && a.ExternalBases.Any(b => bases.TryGetValue(b.Assembly, out var types) && types.Contains(b.Type))
@@ -200,9 +158,8 @@ public sealed record PluginDescriptor
     /// if such a base implements IPlugin, the plug-in is not found and the folder is treated as a
     /// contract package.
     /// </summary>
-    private static void WarnAboutUnknownBases(string dir, List<AssemblyFacts> assemblies)
+    private static void WarnAboutUnknownBases(string dir, List<AssemblyFacts> assemblies, HashSet<string> local)
     {
-        var local = assemblies.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var unknown = assemblies
             .SelectMany(a => a.ExternalBases)
             .Where(b => !local.Contains(b.Assembly) && !IsFrameworkAssembly(b.Assembly))
@@ -218,13 +175,26 @@ public sealed record PluginDescriptor
         }
     }
 
+    /// <summary>The identity of a contract package: no id, the folder name as key.</summary>
+    private static PluginDescriptor ContractPackageIdentity(string dir, string folderName)
+    {
+        if (!PluginKeyFormat.IsValid(folderName))
+        {
+            Trace.TraceWarning(
+                $"Splicer: the contract package '{dir}' gets its folder name as key, but '{folderName}' is not a valid plug-in key " +
+                "(segments separated by dots, each an ASCII letter followed by ASCII letters or digits). Rename the folder.");
+        }
+
+        return new PluginDescriptor { Key = folderName, DisplayName = folderName };
+    }
+
     private static bool IsFrameworkAssembly(string name)
         => name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
            || name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)
            || name is "mscorlib" or "netstandard";
 
     /// <returns>The main assembly, or null if the folder is a contract package.</returns>
-    private static AssemblyFacts? FindMainAssembly(string dir, string folderName, List<AssemblyFacts> assemblies, bool hasContracts)
+    private static AssemblyFacts? FindMainAssembly(string dir, string folderName, List<AssemblyFacts> assemblies, HashSet<string> local, bool hasContracts)
     {
         var candidates = assemblies.Where(a => a.HasPluginEntry).ToList();
         var byFolderName = candidates.FirstOrDefault(a => string.Equals(a.Name, folderName, StringComparison.OrdinalIgnoreCase));
@@ -245,7 +215,7 @@ public sealed record PluginDescriptor
 
         if (candidates.Count == 0 && hasContracts)
         {
-            WarnAboutUnknownBases(dir, assemblies);
+            WarnAboutUnknownBases(dir, assemblies, local);
             return null;
         }
 

@@ -3,9 +3,9 @@
 //   dotnet run --project samples/Samples.WebHost   (launchSettings.json selects Development, which maps /plugins)
 //   curl localhost:5000/api/todoapi/todos          -> [] (appsettings.json loads TodoApi at start)
 //   curl localhost:5000/apps/todoapi/index.js      -> the plug-in's frontend entry module
-//   curl -X DELETE localhost:5000/plugins/TodoApi  -> unloads it and reports whether it left memory
-//   curl localhost:5000/api/todoapi/todos          -> 404
-//   curl -X POST localhost:5000/plugins/TodoApi    -> loads the plug-in again
+//   curl -X DELETE -H "X-Splicer-Admin: 1" localhost:5000/plugins/TodoApi  -> unloads it and reports whether it left memory
+//   curl localhost:5000/api/todoapi/todos                                  -> 404
+//   curl -X POST -H "X-Splicer-Admin: 1" localhost:5000/plugins/TodoApi    -> loads the plug-in again
 using System.Reflection;
 using Splicer;
 using Splicer.AspNetCore;
@@ -25,7 +25,12 @@ app.MapPluginStaticFiles();
 // only. A real application must protect them like any other administrative API.
 if (app.Environment.IsDevelopment())
 {
-    var admin = app.MapGroup("/plugins");
+    // A custom header cannot be sent cross-site without a CORS preflight, which this app never allows,
+    // so another web page open in the developer's browser cannot load or unload plug-ins.
+    var admin = app.MapGroup("/plugins").AddEndpointFilter((context, next) =>
+        context.HttpContext.Request.Headers.ContainsKey("X-Splicer-Admin")
+            ? next(context)
+            : ValueTask.FromResult<object?>(Results.BadRequest("Send the header X-Splicer-Admin.")));
     admin.MapGet("/", () => plugins.Plugins.Select(p => p.Key));
     admin.MapPost("/{name}", (string name) =>
     {

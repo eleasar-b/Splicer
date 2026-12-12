@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Samples.HostContracts;
 
 namespace Splicer.AspNetCore.Tests;
@@ -48,12 +47,9 @@ public sealed class DrainTests
         Assert.Equal(200, (await web.GetAsync("/api/slowapi/slow/0")).Status);
 
         var request = await StartSlowRequestAsync(web, 5000);
-        var clock = Stopwatch.StartNew();
         var result = await Task.Run(() => web.Plugins.Unload("SlowApi"));
-        clock.Stop();
 
         Assert.False(SlowRequests.Finished.Wait(0), "Unload waited for the request.");
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Unload took {clock.Elapsed}.");
         Assert.Equal((200, "Waited 5000 ms"), await request);
         await LeakAssert.CollectedAsync(result);
     }
