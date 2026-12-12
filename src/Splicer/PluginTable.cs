@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+using System.Runtime.CompilerServices;
 
 namespace Splicer;
 
@@ -7,6 +7,7 @@ internal sealed class PluginTable
 {
     private readonly Dictionary<string, LoadedPlugin> _byId = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<LoadedPlugin> _loadOrder = [];
+    private readonly HashSet<LoadedPlugin> _unloading = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Gets the loaded plug-ins in load order.</summary>
     public IReadOnlyList<LoadedPlugin> InLoadOrder => _loadOrder;
@@ -14,6 +15,13 @@ internal sealed class PluginTable
     /// <summary>Gets a loaded plug-in.</summary>
     /// <param name="id">The plug-in id.</param>
     public LoadedPlugin this[string id] => _byId[id];
+
+    /// <summary>Gets a loaded plug-in.</summary>
+    /// <param name="id">The plug-in id.</param>
+    /// <returns>The plug-in.</returns>
+    /// <exception cref="PluginException">The plug-in is not loaded.</exception>
+    public LoadedPlugin Require(string id)
+        => _byId.TryGetValue(id, out var plugin) ? plugin : throw new PluginException($"Plug-in '{id}' is not loaded.");
 
     /// <summary>Checks whether a plug-in is loaded.</summary>
     /// <param name="id">The plug-in id.</param>
@@ -28,15 +36,26 @@ internal sealed class PluginTable
         _loadOrder.Add(plugin);
     }
 
-    /// <summary>Removes a plug-in if it is present.</summary>
-    /// <param name="id">The plug-in id.</param>
-    public void Remove(string id)
+    /// <summary>Removes exactly this plug-in instance if it is present.</summary>
+    /// <param name="plugin">The plug-in.</param>
+    public void Remove(LoadedPlugin plugin)
     {
-        if (_byId.Remove(id, out var plugin))
+        if (_byId.TryGetValue(plugin.Id, out var current) && ReferenceEquals(current, plugin))
         {
+            _byId.Remove(plugin.Id);
             _loadOrder.Remove(plugin);
         }
+
+        _unloading.Remove(plugin);
     }
+
+    /// <summary>
+    /// Marks a plug-in as being unloaded: it stays in the table, but its services are no longer
+    /// returned by <see cref="ResolveAll"/>, so handlers that refresh their extension list while it
+    /// is removed do not pick it up again.
+    /// </summary>
+    /// <param name="plugin">The plug-in.</param>
+    public void MarkUnloading(LoadedPlugin plugin) => _unloading.Add(plugin);
 
     /// <summary>Gets the descriptors of all loaded plug-ins in load order.</summary>
     /// <returns>The descriptors.</returns>
@@ -45,13 +64,20 @@ internal sealed class PluginTable
     /// <summary>Gets the plug-ins that registered <paramref name="serviceType"/> themselves, in load order.</summary>
     /// <param name="serviceType">The service type.</param>
     /// <returns>The plug-ins.</returns>
-    public IEnumerable<LoadedPlugin> Owners(Type serviceType) => _loadOrder.Where(p => p.OwnServiceTypes.Contains(serviceType));
+    public IEnumerable<LoadedPlugin> Owners(Type serviceType)
+        => _loadOrder.Where(p => p.OwnServiceTypes.Contains(serviceType) && !_unloading.Contains(p));
 
-    /// <summary>Resolves all implementations of a service type from the plug-ins that registered it.</summary>
+    /// <summary>
+    /// Resolves the implementations of a service type that the plug-ins registered themselves. A
+    /// dependent's container also forwards its dependencies' services; those are skipped here, so
+    /// each implementation appears once.
+    /// </summary>
     /// <param name="serviceType">The service type.</param>
     /// <returns>The implementations, in load order.</returns>
+    // NoInlining: the resolved plug-in objects must not stay in a caller's stack frame.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public List<object> ResolveAll(Type serviceType)
-        => Owners(serviceType).SelectMany(p => p.Services.GetServices(serviceType)).OfType<object>().ToList();
+        => Owners(serviceType).SelectMany(p => p.ResolveOwn(serviceType)).ToList();
 
     /// <summary>
     /// Gets a plug-in and everything that depends on it, directly or indirectly, in unload order:

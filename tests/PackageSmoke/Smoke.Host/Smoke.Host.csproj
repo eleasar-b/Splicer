@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EByte.Splicer" Version="$(SplicerVersion)" />
+    <PackageReference Include="EByte.Splicer" Version="$(SmokePackageVersion)" />
     <ProjectReference Include="../Smoke.HostContracts/Smoke.HostContracts.csproj" />
   </ItemGroup>
 </Project>

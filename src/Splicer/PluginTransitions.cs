@@ -1,0 +1,117 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+
+namespace Splicer;
+
+/// <summary>
+/// Carries out load plans and unload orders for <see cref="PluginHost"/>: starts and stops the
+/// plug-ins, keeps the table up to date and raises the notifications. Not thread-safe; the host locks.
+/// A failing notification handler is recorded but never stops a load or unload halfway.
+/// </summary>
+/// <param name="plugins">The host's table.</param>
+/// <param name="lifecycle">Starts and stops single plug-ins.</param>
+/// <param name="extensions">Notifies <see cref="IExtensions{T}"/> subscribers.</param>
+/// <param name="events">Raises the host's public events.</param>
+internal sealed class PluginTransitions(
+    PluginTable plugins,
+    PluginLifecycle lifecycle,
+    ExtensionRegistry extensions,
+    IPluginHostEvents events)
+{
+    /// <summary>
+    /// Loads the plan's plug-ins in order. A plug-in that fails to start is skipped together with
+    /// everything that depends on it; unrelated plug-ins are still loaded.
+    /// </summary>
+    /// <param name="plan">The load plan, dependencies first.</param>
+    /// <returns>The loaded plug-ins and the error messages of the skipped ones.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public (List<PluginDescriptor> Loaded, List<string> Failures) Load(IReadOnlyList<PlannedLoad> plan)
+    {
+        var loaded = new List<PluginDescriptor>();
+        var failures = new List<string>();
+        var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var step in plan)
+        {
+            if (step.DependencyIds.FirstOrDefault(failed.Contains) is { } failedDependency)
+            {
+                failed.Add(step.Plugin.Id);
+                failures.Add($"Plug-in '{step.Plugin.Id}' was not loaded because '{failedDependency}' failed.");
+                continue;
+            }
+
+            try
+            {
+                var dependencies = step.DependencyIds.Select(id => plugins[id]).ToList();
+                lifecycle.Start(step.Plugin, dependencies, plugins.Add, plugins.Remove);
+            }
+            catch (PluginException ex)
+            {
+                failed.Add(step.Plugin.Id);
+                failures.Add(ex.Message);
+                continue;
+            }
+
+            loaded.Add(step.Plugin);
+            foreach (var error in extensions.Notify(plugins[step.Plugin.Id], ExtensionChange.Added))
+            {
+                Trace.TraceWarning($"Splicer: an IExtensions handler failed after '{step.Plugin.Id}' was loaded: {error}");
+            }
+
+            if (Raise(events.OnLoaded, step.Plugin) is { } loadedError)
+            {
+                Trace.TraceWarning($"Splicer: a PluginLoaded handler failed for '{step.Plugin.Id}': {loadedError}");
+            }
+        }
+
+        return (loaded, failures);
+    }
+
+    /// <summary>Stops and unloads plug-ins in the given order. Errors are recorded in the result.</summary>
+    /// <param name="order">The ids, dependents first.</param>
+    /// <param name="result">Receives the load contexts and the errors.</param>
+    public void Unload(IEnumerable<string> order, UnloadResult result)
+    {
+        foreach (var id in order)
+        {
+            UnloadOne(id, result);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void UnloadOne(string id, UnloadResult result)
+    {
+        var plugin = plugins[id];
+        if (Raise(events.OnUnloading, plugin.Descriptor) is { } unloadingError)
+        {
+            result.AddStopError(id, unloadingError);
+        }
+
+        // From here on the plug-in's services are no longer handed out, so handlers that refresh
+        // their extension list cannot pick up the plug-in that is going away.
+        plugins.MarkUnloading(plugin);
+        foreach (var error in extensions.Notify(plugin, ExtensionChange.Removed))
+        {
+            result.AddStopError(id, error);
+        }
+
+        plugins.Remove(plugin);
+        PluginLifecycle.Stop(plugin, result);
+        if (Raise(events.OnUnloaded, plugin.Descriptor) is { } unloadedError)
+        {
+            result.AddStopError(id, unloadedError);
+        }
+    }
+
+    private static Exception? Raise(Action<PluginDescriptor> handler, PluginDescriptor plugin)
+    {
+        try
+        {
+            handler(plugin);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+}

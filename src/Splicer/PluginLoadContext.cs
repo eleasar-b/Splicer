@@ -29,8 +29,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         Descriptor = descriptor;
         _shared = sharedAssemblies;
         _dependencies = dependencies;
-        _resolver = new AssemblyDependencyResolver(
-            descriptor.AssemblyPath ?? Path.Combine(descriptor.Directory, descriptor.Exports[0].Name + ".dll"));
+        _resolver = new AssemblyDependencyResolver(descriptor.ResolverAssemblyPath);
     }
 
     /// <summary>Gets the plug-in this context belongs to.</summary>

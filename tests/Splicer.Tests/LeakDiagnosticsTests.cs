@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 using Splicer.Diagnostics;
 
@@ -12,15 +13,22 @@ public sealed class LeakDiagnosticsTests
     [Fact]
     public void Static_event_handler_is_reported()
     {
-        var (result, report) = UnloadLeaking("Leaky");
+        try
+        {
+            var (result, report) = UnloadLeaking("Leaky");
 
-        var cause = Assert.Single(report.Causes);
-        Assert.Equal(LeakKind.EventHandler, cause.Kind);
-        Assert.Contains("Samples.HostContracts.HostEvents.Tick", cause.Description, StringComparison.Ordinal);
-        Assert.Contains("Leaky.LeakyPlugin.OnTick", cause.Description, StringComparison.Ordinal);
+            var cause = Assert.Single(report.Causes);
+            Assert.Equal(LeakKind.EventHandler, cause.Kind);
+            Assert.Contains("Samples.HostContracts.HostEvents.Tick", cause.Description, StringComparison.Ordinal);
+            Assert.Contains("Leaky.LeakyPlugin.OnTick", cause.Description, StringComparison.Ordinal);
 
-        HostEvents.ClearTick();
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout), "The diagnosis itself must not keep the plug-in alive.");
+            HostEvents.ClearTick();
+            Assert.True(result.WaitForCollection(TestHost.CollectionTimeout), "The diagnosis itself must not keep the plug-in alive.");
+        }
+        finally
+        {
+            HostEvents.ClearTick();
+        }
     }
 
     /// <summary>A timer that is not disposed is reported as a timer.</summary>
@@ -28,12 +36,19 @@ public sealed class LeakDiagnosticsTests
     public void Running_timer_is_reported()
     {
         HostEvents.ResetLeaks();
-        var (result, report) = UnloadLeaking("LeakyTimer");
+        try
+        {
+            var (result, report) = UnloadLeaking("LeakyTimer");
 
-        Assert.Contains(report.Causes, c => c.Kind == LeakKind.Timer && c.Description.Contains("LeakyTimer.LeakyTimerPlugin", StringComparison.Ordinal));
+            Assert.Contains(report.Causes, c => c.Kind == LeakKind.Timer && c.Description.Contains("LeakyTimer.LeakyTimerPlugin", StringComparison.Ordinal));
 
-        HostEvents.ReleaseLeaks();
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+            HostEvents.ReleaseLeaks();
+            Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+        }
+        finally
+        {
+            HostEvents.ReleaseLeaks();
+        }
     }
 
     /// <summary>A running thread cannot be seen in-process; the report says so instead of guessing.</summary>
@@ -41,13 +56,20 @@ public sealed class LeakDiagnosticsTests
     public void Running_thread_gets_an_explanation()
     {
         HostEvents.ResetLeaks();
-        var (result, report) = UnloadLeaking("LeakyThread");
+        try
+        {
+            var (result, report) = UnloadLeaking("LeakyThread");
 
-        Assert.Empty(report.Causes);
-        Assert.Contains("thread", report.Summary, StringComparison.Ordinal);
+            Assert.Empty(report.Causes);
+            Assert.Contains("thread", report.Summary, StringComparison.Ordinal);
 
-        HostEvents.ReleaseLeaks();
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+            HostEvents.ReleaseLeaks();
+            Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+        }
+        finally
+        {
+            HostEvents.ReleaseLeaks();
+        }
     }
 
     /// <summary>A live plug-in that keeps implementations of an unloaded plug-in is named.</summary>
@@ -69,6 +91,29 @@ public sealed class LeakDiagnosticsTests
         Assert.Contains("UpperCase.UpperCaseFormatter", cause.Path, StringComparison.Ordinal);
 
         KeepFormatters(host, keep: false);
+        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+    }
+
+    /// <summary>A host service holding a plug-in object is reported as such, not as one of the live plug-ins.</summary>
+    [Fact]
+    public void Host_service_keeping_a_plugin_object_is_reported()
+    {
+        var holder = new LeakHolder();
+        using var sandbox = new PluginSandbox("Greeter", "Shouter");
+        using var provider = TestHost.CreateProvider(
+            s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello")).AddSingleton(holder),
+            o => o.ExposeHostService<LeakHolder>());
+        var host = provider.GetRequiredService<PluginHost>();
+        host.LoadAll(sandbox.Root);
+        KeepCommand(host, holder);
+
+        var result = host.Unload("Shouter");
+        Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
+        var report = Assert.Single(result.DiagnoseLeaks());
+
+        Assert.Contains(report.Causes, c => c.Kind == LeakKind.HostService);
+        Assert.DoesNotContain(report.Causes, c => c.Kind == LeakKind.OtherPlugin);
+        holder.Items.Clear();
         Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
     }
 
@@ -99,6 +144,9 @@ public sealed class LeakDiagnosticsTests
         Assert.True(report.IsComplete, report.ToString());
         return (result, report);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void KeepCommand(PluginHost host, LeakHolder holder) => holder.Items.Add(host.GetService<ICommand>()!);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void KeepFormatters(PluginHost host, bool keep)

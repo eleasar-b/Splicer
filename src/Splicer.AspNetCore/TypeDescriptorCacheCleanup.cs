@@ -37,9 +37,49 @@ internal static class TypeDescriptorCacheCleanup
 
             // The provider table: each value is a chain of nodes, each with a provider whose type
             // data cache is keyed by type.
-            foreach (var node in table.Values.Cast<object?>().ToList())
+            foreach (var node in Snapshot(table))
             {
                 CleanNodeChain(node);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks that the caches can be found: type-keyed tables and the provider table's node chain.
+    /// Since .NET 11, <see cref="TypeDescriptor"/> keeps its per-type data in tables that drop
+    /// collectible types on their own (<c>CollectibleKeyConcurrentHashtable</c>); nothing needs cleaning then.
+    /// </summary>
+    /// <returns>True if the cleanup has something to work on, or the framework does not need it.</returns>
+    public static bool CanFindCaches()
+    {
+        if (typeof(TypeDescriptor).GetFields(StaticFields).Any(f => f.FieldType.Name.StartsWith("CollectibleKey", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        var tables = typeof(TypeDescriptor).GetFields(StaticFields).Where(f => typeof(IDictionary).IsAssignableFrom(f.FieldType)).ToList();
+        var nodes = tables.Select(f => f.GetValue(null)).OfType<IDictionary>().Where(t => !TypeKeyedCaches.IsKeyedByType(t.GetType()))
+            .SelectMany(Snapshot).OfType<object>();
+        return tables.Any(f => TypeKeyedCaches.IsKeyedByType(f.FieldType))
+               && nodes.Any(n => n.GetType().GetField("Provider", InstanceFields) is not null && n.GetType().GetField("Next", InstanceFields) is not null);
+    }
+
+    /// <summary>
+    /// Copies a table's values. The provider table is a plain <see cref="Hashtable"/> that
+    /// <see cref="TypeDescriptor"/> changes under its own lock, so a concurrent change can break the
+    /// enumeration; it is then retried.
+    /// </summary>
+    private static List<object?> Snapshot(IDictionary table)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return table.Values.Cast<object?>().ToList();
+            }
+            catch (InvalidOperationException) when (attempt < 5)
+            {
+                Thread.Yield();
             }
         }
     }

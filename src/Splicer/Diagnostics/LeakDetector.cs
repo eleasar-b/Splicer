@@ -53,15 +53,18 @@ internal sealed class LeakDetector(
 
     private IEnumerable<GraphRoot> Roots()
     {
-        var roots = LeakRoots.SharedStatics(sharedAssemblies)
-            .Concat(LeakRoots.Framework())
-            .Concat(livePlugins().SelectMany(LeakRoots.LivePlugin));
+        var roots = LeakRoots.SharedStatics(sharedAssemblies).Concat(LeakRoots.Framework());
+
+        // Host services before live plug-ins: every plug-in container also holds the exposed host
+        // singletons, so a leak through a host service would otherwise be blamed on a plug-in.
         if (hostProvider is not null)
         {
             roots = roots.Append(new GraphRoot("host services", LeakKind.HostService, hostProvider));
         }
 
-        return roots.Append(new GraphRoot("the plug-in host", LeakKind.Splicer, host));
+        return roots
+            .Concat(livePlugins().SelectMany(LeakRoots.LivePlugin))
+            .Append(new GraphRoot("the plug-in host", LeakKind.Splicer, host));
     }
 
     private static LeakCause Explain(GraphHit hit)

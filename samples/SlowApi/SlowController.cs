@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Samples.HostContracts;
 
 namespace SlowApi;
 
@@ -13,6 +14,7 @@ public sealed class SlowController : ControllerBase
     [HttpGet("{milliseconds:int}")]
     public async Task<string> Get(int milliseconds)
     {
+        SlowRequests.Started.Release();
         await Task.Delay(milliseconds, HttpContext.RequestAborted);
         return $"Waited {milliseconds} ms";
     }

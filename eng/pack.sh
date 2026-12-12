@@ -4,19 +4,20 @@
 # default frameworks.
 #
 # Usage: eng/pack.sh                    version from src/Directory.Build.props (VersionPrefix)
-#        eng/pack.sh --suffix ci.42     prerelease, e.g. 0.1.0-ci.42
+#        eng/pack.sh --suffix ci.42     prerelease, e.g. 0.2.0-ci.42
 #        eng/pack.sh --version 0.2.0    exact version, e.g. from a release tag
 # Environment: SPLICER_PACK_TFMS (default "net10.0;net11.0")
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 args=()
-case "${1:-}" in
-  --suffix) args+=("-p:VersionSuffix=${2:?suffix required}") ;;
-  --version) args+=("-p:Version=${2:?version required}") ;;
-  "") ;;
-  *) echo "Unknown option: $1" >&2; exit 2 ;;
-esac
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --suffix) args+=("-p:VersionSuffix=${2:?suffix required}"); shift 2 ;;
+    --version) args+=("-p:Version=${2:?version required}"); shift 2 ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
+  esac
+done
 # Passed as an environment variable: MSBuild splits -p: values at ';' and ','
 export SplicerTargetFrameworks="${SPLICER_PACK_TFMS:-net10.0;net11.0}"
 

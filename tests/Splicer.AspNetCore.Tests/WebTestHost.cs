@@ -23,6 +23,9 @@ internal sealed class WebTestHost : IAsyncDisposable
     /// <summary>Gets the application's plug-in host.</summary>
     public PluginHost Plugins { get; }
 
+    /// <summary>Gets the application's service provider.</summary>
+    public IServiceProvider Services => _app.Services;
+
     /// <summary>Gets a client that sends requests to the test server.</summary>
     public HttpClient Client { get; }
 
@@ -38,7 +41,7 @@ internal sealed class WebTestHost : IAsyncDisposable
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddSplicer().AddPluginControllers(configureOptions);
+        builder.Services.AddSplicer(o => o.SharedAssemblies.Add("Samples.HostContracts")).AddPluginControllers(configureOptions);
 
         var app = builder.Build();
         beforeMap?.Invoke(app.Services.GetRequiredService<PluginHost>());

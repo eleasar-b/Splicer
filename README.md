@@ -29,7 +29,7 @@ keeps assemblies that the host provides out of the plug-in folder and can copy t
 the host's plug-in directory after each build:
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.1.0">
+<Project Sdk="EByte.Splicer.Sdk/0.2.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <SplicerDeployDirectory>../MyApp/bin/Debug/net11.0/plugins</SplicerDeployDirectory>
@@ -154,7 +154,7 @@ full trust inside the host process. Only load plug-ins you trust.
 | `src/Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer`, load context, metadata inspection, leak diagnostics (`Splicer.Diagnostics`) |
 | `src/Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
 | `src/Splicer.AspNetCore` | Plug-in controllers for ASP.NET Core: application parts added and removed at run time, per-request scopes, drain on unload, cache cleanup |
-| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `TodoApi` and `SlowApi` (controller plug-ins) with the web host `Samples.WebHost` |
+| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` and `SlowApi` (controller plug-ins) with the web host `Samples.WebHost` |
 | `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
 | `tests/Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
 | `tests/PackageSmoke` | End-to-end test of the packed NuGet packages: plug-ins built with the SDK, loaded and unloaded by a host |
@@ -164,7 +164,7 @@ full trust inside the host process. Only load plug-ins you trust.
 ```sh
 dotnet test                                      # .NET 10 SDK
 dotnet test -p:SplicerTfm=net11.0                # .NET 11 SDK
-eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh 0.1.0-dev   # packages, needs the .NET 11 SDK
+eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"   # packages, needs the .NET 11 SDK
 ```
 
 See [CLAUDE.md](CLAUDE.md) for the coding rules.

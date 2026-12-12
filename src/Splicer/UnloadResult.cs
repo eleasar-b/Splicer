@@ -6,7 +6,7 @@ namespace Splicer;
 public sealed class UnloadResult
 {
     private readonly List<(string Id, WeakReference Context)> _contexts = [];
-    private readonly List<(string PluginId, Exception Error)> _stopErrors = [];
+    private readonly List<PluginError> _stopErrors = [];
 
     private readonly LeakDetector _leakDetector;
 
@@ -16,10 +16,12 @@ public sealed class UnloadResult
     public IReadOnlyList<string> UnloadedPlugins => _contexts.Select(c => c.Id).ToList();
 
     /// <summary>
-    /// Gets the exceptions that plug-ins threw in <see cref="IPlugin.OnStopping"/> or while their
-    /// services were disposed. The plug-ins were unloaded anyway.
+    /// Gets the errors that occurred while the plug-ins were stopped: exceptions thrown in
+    /// <see cref="IPlugin.OnStopping"/>, while their services were disposed, or by event handlers.
+    /// The plug-ins were unloaded anyway. The errors are detached copies, so holding this result
+    /// does not keep the plug-ins in memory.
     /// </summary>
-    public IReadOnlyList<(string PluginId, Exception Error)> StopErrors => _stopErrors;
+    public IReadOnlyList<PluginError> StopErrors => _stopErrors;
 
     /// <summary>Gets the plug-ins whose load context is still in memory.</summary>
     public IReadOnlyList<string> StillAlive => _contexts.Where(c => c.Context.IsAlive).Select(c => c.Id).ToList();
@@ -59,6 +61,12 @@ public sealed class UnloadResult
     /// plug-in in <see cref="StillAlive"/>. Call it after <see cref="WaitForCollection"/> returned
     /// false. The search can take a moment in large applications; it is meant for diagnostics.
     /// </summary>
+    /// <remarks>
+    /// Reading static fields runs the static constructors of types that were not initialized yet. The
+    /// search cannot see thread-static fields, <c>ConditionalWeakTable</c> entries, static fields of
+    /// closed generic types, GC handles or references from running threads; the report's summary
+    /// mentions them when no cause was found.
+    /// </remarks>
     /// <returns>One report per plug-in that is still in memory.</returns>
     public IReadOnlyList<LeakReport> DiagnoseLeaks()
     {
@@ -72,5 +80,5 @@ public sealed class UnloadResult
 
     internal void Add(string id, WeakReference context) => _contexts.Add((id, context));
 
-    internal void AddStopError(string id, Exception error) => _stopErrors.Add((id, error));
+    internal void AddStopError(string id, Exception error) => _stopErrors.Add(PluginError.From(id, error));
 }

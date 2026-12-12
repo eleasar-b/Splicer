@@ -25,6 +25,7 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
     private readonly HashSet<object> _visited = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Type, bool> _belongs = [];
     private readonly Dictionary<Type, FieldInfo[]> _fields = [];
+    private int _enqueued;
     private bool _skipInternals;
 
     /// <summary>Gets a value indicating whether the search stopped because it visited too many objects.</summary>
@@ -43,7 +44,7 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
 
         while (queue.TryDequeue(out var index))
         {
-            if (_visited.Count > maxObjects)
+            if (_enqueued > maxObjects)
             {
                 BudgetExceeded = true;
                 break;
@@ -79,7 +80,7 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
             if (BelongsTo(method.DeclaringType) || (handler.Target is { } owner && IsTarget(owner)))
             {
                 var node = nodes[index];
-                var eventName = node.HolderType?.GetEvent(node.FieldName ?? "", AnyEvent) is { } info
+                var eventName = FindEvent(node.HolderType, node.FieldName, handlers.GetType()) is { } info
                     ? $"{info.DeclaringType?.FullName}.{info.Name}"
                     : null;
                 hits.Add(Hit(root, nodes, index, $"{method.DeclaringType?.FullName}.{method.Name}", eventName));
@@ -89,6 +90,26 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
                 Enqueue(nodes, queue, new GraphNode(other, index, $" -> {method.Name}.Target", null, null), other);
             }
         }
+    }
+
+    /// <summary>
+    /// Finds the event a delegate field belongs to: a field-like event has the field's name; an event
+    /// with custom accessors is matched by its handler type if that is unambiguous.
+    /// </summary>
+    private static EventInfo? FindEvent(Type? holder, string? fieldName, Type handlerType)
+    {
+        if (holder is null || fieldName is null)
+        {
+            return null;
+        }
+
+        if (holder.GetEvent(fieldName, AnyEvent) is { } named)
+        {
+            return named;
+        }
+
+        var candidates = holder.GetEvents(AnyEvent).Where(e => e.EventHandlerType == handlerType).Take(2).ToList();
+        return candidates.Count == 1 ? candidates[0] : null;
     }
 
     private void VisitArray(Array array, int index, List<GraphNode> nodes, Queue<int> queue)
@@ -133,11 +154,13 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
         }
 
         // Boxed value types are fresh copies every time; only reference types can form cycles.
-        if (!type.IsValueType && !_visited.Add(value))
+        // A struct that only holds scalars cannot lead anywhere, unless it is a plug-in type itself.
+        if (type.IsValueType ? Fields(type).Length == 0 && !BelongsTo(type) : !_visited.Add(value))
         {
             return;
         }
 
+        _enqueued++;
         nodes.Add(node);
         queue.Enqueue(nodes.Count - 1);
     }

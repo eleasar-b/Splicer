@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Splicer;
 
 /// <summary>
@@ -56,6 +58,7 @@ internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<
     public Type ServiceType => typeof(T);
 
     /// <inheritdoc />
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<T> GetAll() => registry.GetAll<T>();
 
     /// <inheritdoc />

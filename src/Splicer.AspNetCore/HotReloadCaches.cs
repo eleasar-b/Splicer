@@ -25,22 +25,38 @@ internal static class HotReloadCaches
     /// <returns>The service, to be disposed with the application, or null if MVC has none.</returns>
     public static IDisposable? CreateMvcHotReloadService(IServiceProvider hostServices)
     {
-        var type = AppDomain.CurrentDomain.GetAssemblies()
+        var type = FindMvcHotReloadService();
+        return type is null ? null : ActivatorUtilities.CreateInstance(hostServices, type) as IDisposable;
+    }
+
+    /// <summary>Finds MVC's hot reload service type.</summary>
+    /// <returns>The type, or null if this MVC version has none.</returns>
+    public static Type? FindMvcHotReloadService()
+        => AppDomain.CurrentDomain.GetAssemblies()
             .Append(typeof(ControllerBase).Assembly)
             .Where(a => a.GetName().Name?.StartsWith("Microsoft.AspNetCore.Mvc", StringComparison.Ordinal) == true)
             .Select(a => a.GetType(MvcHotReloadServiceName, throwOnError: false))
             .FirstOrDefault(t => t is not null);
-        return type is null ? null : ActivatorUtilities.CreateInstance(hostServices, type) as IDisposable;
-    }
 
-    /// <summary>Calls <c>ClearCache(Type[]?)</c> on the update handlers of all non-collectible assemblies.</summary>
-    public static void Clear()
+    /// <summary>
+    /// Calls <c>ClearCache(Type[]?)</c> on the update handlers of all non-collectible assemblies,
+    /// third-party ones included. A handler that fails does not stop the others.
+    /// </summary>
+    /// <param name="onError">Receives the handler type and the exception of each failed handler.</param>
+    public static void Clear(Action<string, Exception> onError)
     {
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsCollectible && !a.IsDynamic))
         {
             foreach (var attribute in assembly.GetCustomAttributes<MetadataUpdateHandlerAttribute>())
             {
-                attribute.HandlerType.GetMethod("ClearCache", StaticMembers, [typeof(Type[])])?.Invoke(null, [null]);
+                try
+                {
+                    attribute.HandlerType.GetMethod("ClearCache", StaticMembers, [typeof(Type[])])?.Invoke(null, [null]);
+                }
+                catch (Exception ex)
+                {
+                    onError(attribute.HandlerType.FullName ?? attribute.HandlerType.Name, ex);
+                }
             }
         }
     }

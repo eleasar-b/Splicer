@@ -15,7 +15,7 @@ namespace Splicer;
 public sealed class PluginWatcher : IDisposable
 {
     private const int MaxAttempts = 3;
-    private static readonly string[] s_relevantExtensions = [".dll", ".pdb", ".json"];
+    private static readonly string[] s_relevantSuffixes = [".dll", ".pdb", ".deps.json", ".runtimeconfig.json"];
 
     private readonly PluginHost _host;
     private readonly string _root;
@@ -23,8 +23,8 @@ public sealed class PluginWatcher : IDisposable
     private readonly Timer _timer;
     private readonly Lock _pendingGate = new();
     private readonly Lock _processGate = new();
-    private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> _attempts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime> _pending = new(PluginPaths.Comparer); // folder -> due time
+    private readonly Dictionary<string, int> _attempts = new(PluginPaths.Comparer);
     private bool _disposed;
 
     /// <summary>Starts watching <paramref name="rootDirectory"/>.</summary>
@@ -35,7 +35,7 @@ public sealed class PluginWatcher : IDisposable
     {
         ArgumentNullException.ThrowIfNull(host);
         _host = host;
-        _root = Path.GetFullPath(rootDirectory);
+        _root = PluginPaths.Normalize(rootDirectory);
         Delay = delay ?? TimeSpan.FromMilliseconds(500);
         _timer = new Timer(_ => Process());
         _watcher = new FileSystemWatcher(_root)
@@ -51,7 +51,7 @@ public sealed class PluginWatcher : IDisposable
             OnChanged(e.OldFullPath);
             OnChanged(e.FullPath);
         };
-        _watcher.Error += (_, _) => OnOverflow();
+        _watcher.Error += (_, e) => OnError(e.GetException());
         _watcher.EnableRaisingEvents = true;
     }
 
@@ -88,21 +88,51 @@ public sealed class PluginWatcher : IDisposable
         var relative = Path.GetRelativePath(_root, path);
         var parts = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (relative.StartsWith("..", StringComparison.Ordinal)
-            || parts.Length > 2
-            || (parts.Length == 2 && !s_relevantExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
+            || (parts.Length > 1 && !s_relevantSuffixes.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase))))
         {
-            return; // files in the root itself have one part and are skipped below
+            return;
         }
 
         if (parts.Length == 1 && File.Exists(path))
         {
-            return;
+            return; // a file in the root itself
         }
 
         Schedule([Path.Combine(_root, parts[0])]);
     }
 
-    private void OnOverflow() => Schedule(Directory.EnumerateDirectories(_root).Concat(_host.Plugins.Select(p => p.Directory)));
+    /// <summary>
+    /// Events were lost (buffer overflow) or the watcher failed: restart it if needed and check every
+    /// folder under the root, and every plug-in loaded from it.
+    /// </summary>
+    private void OnError(Exception error)
+    {
+        Trace.TraceWarning($"Splicer: the plug-in folder watcher reported an error; rescanning '{_root}': {error.Message}");
+        try
+        {
+            if (error is not InternalBufferOverflowException)
+            {
+                lock (_pendingGate)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    _watcher.EnableRaisingEvents = false;
+                    _watcher.EnableRaisingEvents = true;
+                }
+            }
+
+            Schedule(Directory.EnumerateDirectories(_root)
+                .Concat(_host.Plugins.Select(p => p.Directory).Where(d => PluginPaths.IsInside(d, _root))));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or ObjectDisposedException)
+        {
+            // The root may be gone; it is checked again with the next event.
+            Trace.TraceError($"Splicer: the plug-in folder watcher could not rescan '{_root}': {ex}");
+        }
+    }
 
     private void Schedule(IEnumerable<string> folders)
     {
@@ -113,8 +143,23 @@ public sealed class PluginWatcher : IDisposable
                 return;
             }
 
-            _pending.UnionWith(folders);
-            _timer.Change(Delay, Timeout.InfiniteTimeSpan);
+            var due = DateTime.UtcNow + Delay;
+            foreach (var folder in folders)
+            {
+                _pending[folder] = due;
+            }
+
+            ArmTimer();
+        }
+    }
+
+    /// <summary>Sets the timer to the earliest due folder. The caller holds <see cref="_pendingGate"/>.</summary>
+    private void ArmTimer()
+    {
+        if (_pending.Count > 0)
+        {
+            var wait = _pending.Values.Min() - DateTime.UtcNow;
+            _timer.Change(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -130,8 +175,14 @@ public sealed class PluginWatcher : IDisposable
                     return;
                 }
 
-                folders = [.. _pending];
-                _pending.Clear();
+                var now = DateTime.UtcNow;
+                folders = [.. _pending.Where(p => p.Value <= now).Select(p => p.Key)];
+                foreach (var folder in folders)
+                {
+                    _pending.Remove(folder);
+                }
+
+                ArmTimer();
             }
 
             var handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -144,15 +195,16 @@ public sealed class PluginWatcher : IDisposable
 
     private void Apply(string folder, HashSet<string> handled)
     {
-        var current = _host.Plugins.FirstOrDefault(p => string.Equals(p.Directory, folder, StringComparison.Ordinal));
+        var normalized = PluginPaths.Normalize(folder);
+        var current = _host.Plugins.FirstOrDefault(p => PluginPaths.Comparer.Equals(p.Directory, normalized));
         if (current is not null && handled.Contains(current.Id))
         {
             return; // already reloaded as a dependent of another changed plug-in
         }
 
-        var hasAssemblies = Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.dll").Any();
         try
         {
+            var hasAssemblies = Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.dll").Any();
             PluginReloadedEventArgs args;
             if (current is null && !hasAssemblies)
             {
@@ -177,11 +229,13 @@ public sealed class PluginWatcher : IDisposable
             handled.UnionWith(args.Unloaded?.UnloadedPlugins ?? []);
             Raise(Reloaded, args);
         }
-        catch (Exception ex) when (ex is PluginException or IOException or UnauthorizedAccessException or BadImageFormatException)
+        catch (Exception ex)
         {
-            // Files may still be being copied; try again before giving up.
+            // Files may still be being copied; try again before giving up. Anything else is reported
+            // right away: an exception on the timer thread would end the process.
+            var transient = ex is PluginException or IOException or UnauthorizedAccessException or BadImageFormatException;
             var attempts = _attempts.GetValueOrDefault(folder) + 1;
-            if (attempts < MaxAttempts)
+            if (transient && attempts < MaxAttempts)
             {
                 _attempts[folder] = attempts;
                 Schedule([folder]);

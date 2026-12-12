@@ -18,25 +18,31 @@ namespace Splicer;
 public sealed record PluginDescriptor
 {
     /// <summary>Gets the plug-in's unique id.</summary>
-    public required string Id { get; init; }
+    public string Id { get; internal init; } = "";
 
     /// <summary>Gets the full path of the plug-in folder.</summary>
-    public required string Directory { get; init; }
+    public string Directory { get; internal init; } = "";
 
     /// <summary>Gets the full path of the main assembly, or null for a contract package.</summary>
-    public required string? AssemblyPath { get; init; }
+    public string? AssemblyPath { get; internal init; }
 
     /// <summary>Gets a value indicating whether the folder only provides contracts and has no entry point.</summary>
     public bool IsContractPackage => AssemblyPath is null;
 
     /// <summary>Gets the contract assemblies this plug-in shares with other plug-ins.</summary>
-    public required IReadOnlyList<AssemblyIdentity> Exports { get; init; }
+    public IReadOnlyList<AssemblyIdentity> Exports { get; internal init; } = [];
 
     /// <summary>
     /// Gets the assemblies the plug-in references but does not ship, with the highest version it was
     /// compiled against. Some of them are other plug-ins' contracts; the rest come from the host.
     /// </summary>
-    public required IReadOnlyList<AssemblyIdentity> References { get; init; }
+    public IReadOnlyList<AssemblyIdentity> References { get; internal init; } = [];
+
+    /// <summary>
+    /// Gets the file the load context resolves private dependencies against: the main assembly, or
+    /// the first contract assembly of a contract package.
+    /// </summary>
+    internal string ResolverAssemblyPath { get; init; } = "";
 
     /// <summary>Checks whether this plug-in exports an assembly.</summary>
     /// <param name="assemblyName">The assembly's simple name.</param>
@@ -50,7 +56,7 @@ public sealed record PluginDescriptor
     /// <exception cref="PluginException">The folder contains neither a plug-in nor contracts.</exception>
     internal static PluginDescriptor Read(string pluginDirectory)
     {
-        var dir = Path.GetFullPath(pluginDirectory);
+        var dir = PluginPaths.Normalize(pluginDirectory);
         if (!System.IO.Directory.Exists(dir))
         {
             throw new PluginException($"Plug-in folder '{dir}' does not exist.");
@@ -62,16 +68,21 @@ public sealed record PluginDescriptor
             .ToList();
 
         var folderName = Path.GetFileName(dir);
-        var exports = assemblies.Where(a => a.IsContract).Select(a => a.Identity).ToList();
-        var main = FindMainAssembly(dir, folderName, assemblies, hasContracts: exports.Count > 0);
+        var contracts = assemblies.Where(a => a.IsContract).ToList();
+        var main = FindMainAssembly(dir, folderName, assemblies, hasContracts: contracts.Count > 0);
         var local = assemblies.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (main?.PluginId is { } explicitId && string.IsNullOrWhiteSpace(explicitId))
+        {
+            throw new PluginException($"'{main.Path}' has a [SplicerPlugin] attribute with an empty id.");
+        }
 
         return new PluginDescriptor
         {
             Id = main?.PluginId ?? main?.Name ?? folderName,
             Directory = dir,
             AssemblyPath = main?.Path,
-            Exports = exports,
+            ResolverAssemblyPath = main?.Path ?? contracts[0].Path,
+            Exports = contracts.Select(a => a.Identity).ToList(),
             References = assemblies
                 .SelectMany(a => a.References)
                 .Where(r => !local.Contains(r.Name))
@@ -89,6 +100,16 @@ public sealed record PluginDescriptor
         if (byFolderName is not null)
         {
             return byFolderName;
+        }
+
+        // A folder-named assembly that is not a contract but has no visible entry point is almost
+        // certainly a plug-in whose entry class Splicer cannot see; do not treat it as a contract package.
+        var named = assemblies.FirstOrDefault(a => string.Equals(a.Name, folderName, StringComparison.OrdinalIgnoreCase));
+        if (candidates.Count == 0 && named is { IsContract: false })
+        {
+            throw new PluginException(
+                $"'{named.Path}' has no public, non-nested IPlugin implementation that Splicer can find. The entry " +
+                "class must implement IPlugin directly or through base classes in the same assembly.");
         }
 
         return candidates.Count switch

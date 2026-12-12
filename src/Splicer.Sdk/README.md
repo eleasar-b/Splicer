@@ -13,7 +13,7 @@ An MSBuild project SDK for [Splicer](https://github.com/eleasar-b/splicer) plug-
 - `<SplicerDeployDirectory>`: copies the plug-in into `<dir>/<AssemblyName>/` after every build.
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.1.0">
+<Project Sdk="EByte.Splicer.Sdk/0.2.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <SplicerDeployDirectory>../MyApp/bin/plugins</SplicerDeployDirectory>

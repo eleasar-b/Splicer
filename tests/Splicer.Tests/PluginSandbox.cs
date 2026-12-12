@@ -15,9 +15,11 @@ internal sealed class PluginSandbox : IDisposable
             var from = Path.Combine(source, plugin);
             var to = Path.Combine(Root, plugin);
             Directory.CreateDirectory(to);
-            foreach (var file in Directory.GetFiles(from))
+            foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
             {
-                File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+                var target = Path.Combine(to, Path.GetRelativePath(from, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
             }
         }
     }

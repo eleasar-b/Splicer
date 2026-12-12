@@ -99,6 +99,57 @@ public sealed class HotReloadTests
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
     }
 
+    /// <summary>Paths with trailing separators still identify the plug-in's folder.</summary>
+    [Fact]
+    public async Task Watcher_matches_folders_written_differently()
+    {
+        using var sandbox = new PluginSandbox("Greeter");
+        using var host = TestHost.Create();
+        host.Load(sandbox["Greeter"] + Path.DirectorySeparatorChar);
+        using var watcher = new PluginWatcher(host, sandbox.Root + Path.DirectorySeparatorChar, TimeSpan.FromMilliseconds(200));
+        var reloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+
+        var dll = Path.Combine(sandbox["Greeter"], "Greeter.dll");
+        await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
+        var args = await reloaded.WaitAsync(s_eventTimeout);
+
+        Assert.NotNull(args.Unloaded);
+        Assert.Equal(["Greeter"], args.Loaded.Select(p => p.Id));
+    }
+
+    /// <summary>A plug-in that writes data files into its folder does not reload itself.</summary>
+    [Fact]
+    public async Task Watcher_ignores_data_files()
+    {
+        using var sandbox = new PluginSandbox("Greeter");
+        using var host = TestHost.Create();
+        host.Load(sandbox["Greeter"]);
+        using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(100));
+        var reloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+
+        await File.WriteAllTextAsync(Path.Combine(sandbox["Greeter"], "settings.json"), "{}");
+        await Task.Delay(1000);
+
+        Assert.False(reloaded.IsCompleted);
+    }
+
+    /// <summary>A host event handler that throws during a watcher reload does not end the process.</summary>
+    [Fact]
+    public async Task Watcher_survives_throwing_host_handlers()
+    {
+        using var sandbox = new PluginSandbox("Greeter");
+        using var host = TestHost.Create();
+        host.Load(sandbox["Greeter"]);
+        host.PluginLoaded += (_, _) => throw new InvalidOperationException("handler failed");
+        using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(100));
+        var reloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
+
+        var dll = Path.Combine(sandbox["Greeter"], "Greeter.dll");
+        await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
+
+        Assert.Equal(["Greeter"], (await reloaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Id));
+    }
+
     private static Task<T> Next<T>(Action<EventHandler<T>> subscribe)
     {
         var next = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);

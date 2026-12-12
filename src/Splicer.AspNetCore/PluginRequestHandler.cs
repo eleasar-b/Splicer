@@ -46,30 +46,41 @@ internal static class PluginRequestHandler
             return;
         }
 
-        var hostServices = context.RequestServices;
-        var endpoint = context.GetEndpoint();
         try
         {
-            await using var scope = plugin.Services.CreateAsyncScope();
-            context.RequestServices = new FallbackServiceProvider(scope.ServiceProvider, hostServices);
-            await inner(context);
+            var hostServices = context.RequestServices;
+            var endpoint = context.GetEndpoint();
+            try
+            {
+                await using var scope = plugin.Services.CreateAsyncScope();
+                context.RequestServices = new FallbackServiceProvider(scope.ServiceProvider, hostServices);
+                await inner(context);
+            }
+            finally
+            {
+                context.RequestServices = hostServices;
+                ReleaseEndpoint(context, endpoint, stub);
+            }
         }
         finally
         {
-            context.RequestServices = hostServices;
-            if (ReferenceEquals(context.GetEndpoint(), endpoint))
-            {
-                context.SetEndpoint(stub);
-            }
-
-            // Routing and MVC create a form feature that holds the endpoint. Keep a form that was
-            // read; otherwise the next access creates a new feature.
-            if (context.Features.Get<IFormFeature>() is FormFeature form)
-            {
-                context.Features.Set<IFormFeature>(form.Form is { } read ? new FormFeature(read) : null);
-            }
-
+            // Last and unconditional: a request that is never counted out makes every unload wait.
             plugin.InFlight.Exit();
+        }
+    }
+
+    private static void ReleaseEndpoint(HttpContext context, Endpoint? endpoint, Endpoint stub)
+    {
+        if (ReferenceEquals(context.GetEndpoint(), endpoint))
+        {
+            context.SetEndpoint(stub);
+        }
+
+        // Routing and MVC create a form feature that holds the endpoint. Keep a form that was
+        // read; otherwise the next access creates a new feature.
+        if (context.Features.Get<IFormFeature>() is FormFeature form)
+        {
+            context.Features.Set<IFormFeature>(form.Form is { } read ? new FormFeature(read) : null);
         }
     }
 }

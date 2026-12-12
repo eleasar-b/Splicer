@@ -29,7 +29,7 @@ internal sealed class PluginServiceBuilder
         _extensions = extensions;
         _hostDescriptors = hostProvider is null || hostServices is null
             ? []
-            : hostServices.Where(d => IsExposed(d, options, sharedAssemblies)).ToList();
+            : Exposed(hostServices.ToList(), options, sharedAssemblies);
     }
 
     /// <summary>Lets the plug-in register its services and builds its provider.</summary>
@@ -57,10 +57,12 @@ internal sealed class PluginServiceBuilder
         });
         services.AddSingleton(_extensions);
         services.AddSingleton(typeof(IExtensions<>), typeof(ExtensionSet<>));
+        services.AddTransient<ForwardedScope>();
 
-        var firstOwn = services.Count;
+        // By reference, not by position: ConfigureServices may also remove registrations.
+        var existing = new HashSet<ServiceDescriptor>(services, ReferenceEqualityComparer.Instance);
         instance.ConfigureServices(services);
-        ownDescriptors = services.Skip(firstOwn).ToList();
+        ownDescriptors = services.Where(d => !existing.Contains(d)).ToList();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -117,10 +119,8 @@ internal sealed class PluginServiceBuilder
     /// </summary>
     private static void AddExportedServices(IServiceCollection services, LoadedPlugin dependency)
     {
-        var exported = dependency.OwnDescriptors
-            .Where(IsForwardable)
-            .Where(d => dependency.Descriptor.ExportsAssembly(d.ServiceType.Assembly.GetName().Name!))
-            .GroupBy(d => d.ServiceType);
+        var exported = ForwardableGroups(dependency.OwnDescriptors)
+            .Where(g => dependency.Descriptor.ExportsAssembly(g.Key.Assembly.GetName().Name!));
 
         foreach (var group in exported)
         {
@@ -130,54 +130,59 @@ internal sealed class PluginServiceBuilder
 
     /// <summary>
     /// Adds one registration per source registration, so that both <c>T</c> and
-    /// <c>IEnumerable&lt;T&gt;</c> resolve exactly the source's instances.
+    /// <c>IEnumerable&lt;T&gt;</c> resolve exactly the source's instances. The source registrations
+    /// are the last ones of their type in the source container (a dependency's own registrations
+    /// come after the forwarders of its own dependencies), so they are addressed from the end.
     /// </summary>
     /// <remarks>
-    /// Singletons are forwarded as instances (resolved now). Microsoft DI never disposes instances
-    /// it was handed, so unloading a plug-in cannot dispose a singleton that still belongs to the
-    /// host or to a dependency. Transients are forwarded through a factory; the consumer's container
-    /// then also disposes them, which is fine because Dispose must be idempotent.
+    /// Singletons are forwarded as instances, resolved now: Microsoft DI never disposes instances it
+    /// was handed, so unloading a plug-in cannot dispose a singleton that still belongs to the host or
+    /// to a dependency. Transients are resolved in a scope of the source container that the consumer
+    /// owns (<see cref="ForwardedScope"/>), so the source does not keep them.
     /// </remarks>
     private static void AddForwarders(IServiceCollection services, Type serviceType, List<ServiceDescriptor> sources, IServiceProvider source)
     {
+        List<object?>? singletons = null;
         for (var i = 0; i < sources.Count; i++)
         {
-            var index = i;
-            object Resolve() => sources.Count == 1
-                ? source.GetRequiredService(serviceType)
-                : source.GetServices(serviceType).ElementAt(index)!;
-
+            var fromEnd = sources.Count - i;
             if (sources[i].Lifetime == ServiceLifetime.Singleton)
             {
-                services.AddSingleton(serviceType, Resolve());
+                singletons ??= source.GetServices(serviceType).ToList();
+                services.AddSingleton(serviceType, singletons[^fromEnd]!);
             }
             else
             {
-                services.AddTransient(serviceType, _ => Resolve());
+                services.AddTransient(serviceType, sp => sp.GetRequiredService<ForwardedScope>().Resolve(source, serviceType, fromEnd));
             }
         }
     }
 
-    /// <summary>Keyed and scoped services cannot be forwarded yet.</summary>
-    private static bool IsForwardable(ServiceDescriptor descriptor)
-        => !descriptor.IsKeyedService
-           && descriptor.Lifetime != ServiceLifetime.Scoped
-           && !descriptor.ServiceType.ContainsGenericParameters;
+    /// <summary>
+    /// Groups closed, non-keyed registrations by service type and keeps only the types whose
+    /// registrations can all be forwarded. Scoped services cannot be forwarded yet; forwarding only
+    /// some registrations of a type would make the positions of the others ambiguous.
+    /// </summary>
+    private static IEnumerable<IGrouping<Type, ServiceDescriptor>> ForwardableGroups(IEnumerable<ServiceDescriptor> descriptors)
+        => descriptors
+            .Where(d => !d.IsKeyedService && !d.ServiceType.ContainsGenericParameters)
+            .GroupBy(d => d.ServiceType)
+            .Where(g => g.All(d => d.Lifetime != ServiceLifetime.Scoped));
 
-    private static bool IsExposed(ServiceDescriptor descriptor, SplicerOptions options, IReadOnlySet<string> sharedAssemblies)
+    private static List<ServiceDescriptor> Exposed(List<ServiceDescriptor> hostServices, SplicerOptions options, IReadOnlySet<string> sharedAssemblies)
     {
-        if (descriptor.IsKeyedService || descriptor.Lifetime == ServiceLifetime.Scoped || descriptor.ServiceType == typeof(PluginHost))
-        {
-            return false;
-        }
+        bool IsExposedType(Type type)
+            => type != typeof(PluginHost)
+               && (options.ExposedHostServices.Contains(type) || sharedAssemblies.Contains(type.Assembly.GetName().Name!));
 
         // Open generics can only be re-registered by implementation type, not by factory or instance.
-        if (descriptor.ServiceType.IsGenericTypeDefinition && descriptor.ImplementationType is null)
-        {
-            return false;
-        }
+        var openGenerics = hostServices.Where(d =>
+            !d.IsKeyedService
+            && d.ServiceType.IsGenericTypeDefinition
+            && d.ImplementationType is not null
+            && d.Lifetime != ServiceLifetime.Scoped
+            && IsExposedType(d.ServiceType));
 
-        return options.ExposedHostServices.Contains(descriptor.ServiceType)
-               || sharedAssemblies.Contains(descriptor.ServiceType.Assembly.GetName().Name!);
+        return [.. openGenerics, .. ForwardableGroups(hostServices).Where(g => IsExposedType(g.Key)).SelectMany(g => g)];
     }
 }

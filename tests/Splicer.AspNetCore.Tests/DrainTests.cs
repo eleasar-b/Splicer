@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Samples.HostContracts;
 
 namespace Splicer.AspNetCore.Tests;
 
@@ -6,6 +7,19 @@ namespace Splicer.AspNetCore.Tests;
 [Collection(SerialTests.Name)]
 public sealed class DrainTests
 {
+    /// <summary>Sends a slow request and waits until it has reached the controller, so it is surely in flight.</summary>
+    private static async Task<Task<(int Status, string Body)>> StartSlowRequestAsync(WebTestHost web, int milliseconds)
+    {
+        while (SlowRequests.Started.Wait(0))
+        {
+            // Forget the requests that have already finished.
+        }
+
+        var request = web.GetAsync($"/slow/{milliseconds}");
+        Assert.True(await SlowRequests.Started.WaitAsync(TimeSpan.FromSeconds(10)), "The request never reached the controller.");
+        return request;
+    }
+
     /// <summary>Unloading waits until a running request has finished, and the request succeeds.</summary>
     [Fact]
     public async Task Unload_waits_for_in_flight_requests()
@@ -15,15 +29,11 @@ public sealed class DrainTests
         web.Plugins.Load(sandbox["SlowApi"]);
         Assert.Equal(200, (await web.GetAsync("/slow/0")).Status);
 
-        var request = web.GetAsync("/slow/1000");
-        await Task.Delay(300);
-        var clock = Stopwatch.StartNew();
+        var request = await StartSlowRequestAsync(web, 1000);
         var result = await Task.Run(() => web.Plugins.Unload("SlowApi"));
-        clock.Stop();
 
         Assert.True(request.IsCompleted, "Unload returned before the request had finished.");
         Assert.Equal((200, "Waited 1000 ms"), await request);
-        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(400), TimeSpan.FromSeconds(9));
         Assert.Equal(404, (await web.GetAsync("/slow/0")).Status);
         await LeakAssert.CollectedAsync(result);
     }
@@ -37,8 +47,7 @@ public sealed class DrainTests
         web.Plugins.Load(sandbox["SlowApi"]);
         Assert.Equal(200, (await web.GetAsync("/slow/0")).Status);
 
-        var request = web.GetAsync("/slow/5000");
-        await Task.Delay(300);
+        var request = await StartSlowRequestAsync(web, 5000);
         var clock = Stopwatch.StartNew();
         var result = await Task.Run(() => web.Plugins.Unload("SlowApi"));
         clock.Stop();
