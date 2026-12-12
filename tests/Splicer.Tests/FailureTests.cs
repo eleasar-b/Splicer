@@ -19,7 +19,7 @@ public sealed class FailureTests : IDisposable
         using var sandbox = new PluginSandbox("Faulty");
         using var host = TestHost.Create();
 
-        Assert.Equal("Faulty", host.Load(sandbox["Faulty"]).Id);
+        Assert.Equal("Faulty", host.Load(sandbox["Faulty"]).Key);
         Assert.False(host.Plugins[0].IsContractPackage);
     }
 
@@ -35,7 +35,7 @@ public sealed class FailureTests : IDisposable
         var result = host.Unload("Faulty");
 
         var error = Assert.Single(result.StopErrors);
-        Assert.Equal("Faulty", error.PluginId);
+        Assert.Equal("Faulty", error.PluginKey);
         Assert.Equal(typeof(InvalidOperationException).FullName, error.ExceptionType);
         Assert.Equal("Faulty failed to stop.", error.Message);
         Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
@@ -84,8 +84,8 @@ public sealed class FailureTests : IDisposable
 
         var ex = Assert.Throws<PluginException>(() => host.LoadAll(sandbox.Root));
 
-        Assert.Equal(["Greeter", "Shouter"], ex.Loaded.Select(p => p.Id).Order());
-        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Id).Order());
+        Assert.Equal(["Greeter", "Shouter"], ex.Loaded.Select(p => p.Key).Order());
+        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Key).Order());
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
     }
 
@@ -118,7 +118,7 @@ public sealed class FailureTests : IDisposable
         var result = host.Unload("Greeter");
 
         Assert.Empty(host.Plugins);
-        Assert.Equal(["Shouter", "Greeter"], result.StopErrors.Select(e => e.PluginId));
+        Assert.Equal(["Shouter", "Greeter"], result.StopErrors.Select(e => e.PluginKey));
         Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
     }
 

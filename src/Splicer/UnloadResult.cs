@@ -5,7 +5,7 @@ namespace Splicer;
 /// <summary>Result of <see cref="PluginHost.Unload"/>.</summary>
 public sealed class UnloadResult
 {
-    private readonly List<(string Id, WeakReference Context)> _contexts = [];
+    private readonly List<(string Key, WeakReference Context)> _contexts = [];
     private readonly List<PluginError> _stopErrors = [];
 
     private readonly LeakDetector _leakDetector;
@@ -13,7 +13,7 @@ public sealed class UnloadResult
     internal UnloadResult(LeakDetector leakDetector) => _leakDetector = leakDetector;
 
     /// <summary>Gets the unloaded plug-ins in unload order (dependents first).</summary>
-    public IReadOnlyList<string> UnloadedPlugins => _contexts.Select(c => c.Id).ToList();
+    public IReadOnlyList<string> UnloadedPlugins => _contexts.Select(c => c.Key).ToList();
 
     /// <summary>
     /// Gets the errors that occurred while the plug-ins were stopped: exceptions thrown in
@@ -24,7 +24,7 @@ public sealed class UnloadResult
     public IReadOnlyList<PluginError> StopErrors => _stopErrors;
 
     /// <summary>Gets the plug-ins whose load context is still in memory.</summary>
-    public IReadOnlyList<string> StillAlive => _contexts.Where(c => c.Context.IsAlive).Select(c => c.Id).ToList();
+    public IReadOnlyList<string> StillAlive => _contexts.Where(c => c.Context.IsAlive).Select(c => c.Key).ToList();
 
     /// <summary>
     /// Triggers garbage collection until all load contexts and their assemblies are gone or the
@@ -73,12 +73,12 @@ public sealed class UnloadResult
         GC.Collect();
         GC.WaitForPendingFinalizers();
         return _contexts
-            .Select(c => _leakDetector.Diagnose(c.Id, c.Context))
+            .Select(c => _leakDetector.Diagnose(c.Key, c.Context))
             .OfType<LeakReport>()
             .ToList();
     }
 
-    internal void Add(string id, WeakReference context) => _contexts.Add((id, context));
+    internal void Add(string key, WeakReference context) => _contexts.Add((key, context));
 
-    internal void AddStopError(string id, Exception error) => _stopErrors.Add(PluginError.From(id, error));
+    internal void AddStopError(string key, Exception error) => _stopErrors.Add(PluginError.From(key, error));
 }

@@ -11,7 +11,7 @@ public sealed class CleanupFailureTests
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["TodoApi"]);
-        Assert.Equal(200, (await web.GetAsync("/todos")).Status);
+        Assert.Equal(200, (await web.GetAsync("/api/todoapi/todos")).Status);
         var calls = ThrowingUpdateHandler.Calls;
 
         ThrowingUpdateHandler.Throw = true;
@@ -28,7 +28,7 @@ public sealed class CleanupFailureTests
         Assert.True(ThrowingUpdateHandler.Calls > calls, "The handler was not called.");
         Assert.Empty(result.StopErrors);
         Assert.False(web.Plugins.IsLoaded("TodoApi"));
-        Assert.Equal(404, (await web.GetAsync("/todos")).Status);
+        Assert.Equal(404, (await web.GetAsync("/api/todoapi/todos")).Status);
         await LeakAssert.CollectedAsync(result);
     }
 }

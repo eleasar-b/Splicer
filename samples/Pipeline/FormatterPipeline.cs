@@ -48,7 +48,7 @@ internal sealed class FormatterPipeline : IPipeline
     {
         lock (_gate)
         {
-            _changes.Add($"{e.Change} {e.PluginId}");
+            _changes.Add($"{e.Change} {e.PluginKey}");
         }
     }
 }

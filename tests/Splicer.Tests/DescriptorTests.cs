@@ -12,7 +12,7 @@ public sealed class DescriptorTests
 
         var descriptor = PluginDescriptor.Read(sandbox["Greeter"]);
 
-        Assert.Equal("Greeter", descriptor.Id);
+        Assert.Equal("Greeter", descriptor.Key);
         Assert.EndsWith("Greeter.dll", descriptor.AssemblyPath);
         Assert.Equal([new AssemblyIdentity("Greeter.Contracts", new Version(1, 2, 0, 0))], descriptor.Exports);
     }
@@ -61,7 +61,7 @@ public sealed class DescriptorTests
         var descriptor = PluginDescriptor.Read(sandbox["Formatting"]);
 
         Assert.True(descriptor.IsContractPackage);
-        Assert.Equal("Formatting", descriptor.Id);
+        Assert.Equal("Formatting", descriptor.Key);
         Assert.Equal(["Formatting.Contracts"], descriptor.Exports.Select(e => e.Name));
     }
 }

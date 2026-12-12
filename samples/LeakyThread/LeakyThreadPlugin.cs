@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 using Splicer;
 
+[assembly: SplicerPlugin("c8d96414-bbfc-41f7-91fc-15d686fe027a", "LeakyThread")]
+
 namespace LeakyThread;
 
 /// <summary>Broken on purpose: starts a thread and does not stop it in <see cref="OnStopping"/>.</summary>

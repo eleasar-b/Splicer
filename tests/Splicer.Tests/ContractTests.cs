@@ -40,7 +40,7 @@ public sealed class ContractTests
 
         host.LoadAll(sandbox.Root);
 
-        Assert.Equal("Formatting", host.Plugins[0].Id);
+        Assert.Equal("Formatting", host.Plugins[0].Key);
         Assert.Equal(["ABC", "cba"], RunAll(host, "abc").Order(StringComparer.Ordinal));
     }
 

@@ -16,6 +16,15 @@
                                    the build output are not deleted there.
       SplicerDeployFolderName      The plug-in folder name; defaults to the assembly name, which is
                                    what Splicer expects for the main assembly.
+      SplicerCopyWwwroot           true (default): the files in the project's wwwroot folder are
+                                   copied to wwwroot in the build output, and so into the deployed
+                                   plug-in folder, where the host serves them. Files created by an
+                                   earlier step of the build (such as a frontend build) are included.
+      SplicerNpmBuild              false (default). true: runs `npm run build` in
+                                   $(SplicerNpmDirectory) before each build, after `npm install` if
+                                   node_modules does not exist yet. Let the npm build write its
+                                   output to wwwroot.
+      SplicerNpmDirectory          The folder with package.json; defaults to the project folder.
 
     Item metadata:
       SplicerShared="true"         On a ProjectReference or PackageReference whose assemblies come
@@ -53,6 +62,26 @@
     <ProjectReference Update="@(ProjectReference->WithMetadataValue('SplicerShared', 'true'))" Private="false" ExcludeAssets="runtime" />
     <SplicerSharedPackage Include="@(PackageReference->WithMetadataValue('SplicerShared', 'true'))" />
   </ItemGroup>
+
+  <PropertyGroup>
+    <SplicerCopyWwwroot Condition="'$(SplicerCopyWwwroot)' == ''">true</SplicerCopyWwwroot>
+    <SplicerNpmDirectory Condition="'$(SplicerNpmDirectory)' == ''">$(MSBuildProjectDirectory)</SplicerNpmDirectory>
+  </PropertyGroup>
+
+  <Target Name="SplicerNpmBuild" BeforeTargets="BeforeBuild" Condition="'$(SplicerNpmBuild)' == 'true'">
+    <Exec Command="npm install" WorkingDirectory="$(SplicerNpmDirectory)" Condition="!Exists('$(SplicerNpmDirectory)/node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(SplicerNpmDirectory)" />
+  </Target>
+
+  <!-- A target, not static items: the glob is evaluated during the build, after SplicerNpmBuild has
+       written its output. Other SDKs (Razor, Web) may already have wwwroot items; they are replaced. -->
+  <Target Name="SplicerAddWwwroot" BeforeTargets="AssignTargetPaths" Condition="'$(SplicerCopyWwwroot)' == 'true' and '$(SplicerProjectKind)' == 'Plugin'">
+    <ItemGroup>
+      <None Remove="wwwroot/**" />
+      <Content Remove="wwwroot/**" />
+      <Content Include="wwwroot/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="SplicerValidateProject" BeforeTargets="CoreCompile">
     <Error Condition="'$(SplicerProjectKind)' != 'Plugin' and '$(SplicerProjectKind)' != 'Contract'"

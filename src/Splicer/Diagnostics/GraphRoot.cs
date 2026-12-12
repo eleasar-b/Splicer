@@ -6,11 +6,11 @@ namespace Splicer.Diagnostics;
 /// <param name="Value">The object.</param>
 /// <param name="HolderType">The type that declares the field holding the object, if any.</param>
 /// <param name="FieldName">The name of that field, if any.</param>
-/// <param name="PluginId">The id of the live plug-in the root belongs to, if any.</param>
+/// <param name="PluginKey">The key of the live plug-in the root belongs to, if any.</param>
 internal sealed record GraphRoot(
     string Description,
     LeakKind Kind,
     object? Value,
     Type? HolderType = null,
     string? FieldName = null,
-    string? PluginId = null);
+    string? PluginKey = null);

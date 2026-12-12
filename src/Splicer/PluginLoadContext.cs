@@ -24,7 +24,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         PluginDescriptor descriptor,
         IReadOnlySet<string> sharedAssemblies,
         IReadOnlyList<PluginLoadContext> dependencies)
-        : base(name: $"Splicer:{descriptor.Id}", isCollectible: true)
+        : base(name: $"Splicer:{descriptor.Key}", isCollectible: true)
     {
         Descriptor = descriptor;
         _shared = sharedAssemblies;
@@ -84,7 +84,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     /// <summary>Loads the plug-in's main assembly.</summary>
     public Assembly LoadMainAssembly()
         => LoadWithoutLocking(Descriptor.AssemblyPath
-            ?? throw new InvalidOperationException($"'{Descriptor.Id}' is a contract package without a main assembly."));
+            ?? throw new InvalidOperationException($"'{Descriptor.Key}' is a contract package without a main assembly."));
 
     /// <summary>
     /// Loads from a stream instead of a path so the DLL file is not locked and a plug-in can

@@ -4,19 +4,22 @@ namespace Splicer;
 /// <param name="Identity">The assembly's name and version.</param>
 /// <param name="Path">Full path of the file.</param>
 /// <param name="IsContract">True if the assembly has <see cref="SplicerContractAttribute"/>.</param>
-/// <param name="PluginId">The id from <see cref="SplicerPluginAttribute"/>, if present.</param>
+/// <param name="Plugin">The arguments of <see cref="SplicerPluginAttribute"/>, if present.</param>
 /// <param name="HasPluginEntry">True if the assembly has a public <see cref="IPlugin"/> class.</param>
 /// <param name="References">All referenced assemblies with the versions they were compiled against.</param>
 internal sealed record AssemblyFacts(
     AssemblyIdentity Identity,
     string Path,
     bool IsContract,
-    string? PluginId,
+    PluginAttributeData? Plugin,
     bool HasPluginEntry,
     IReadOnlyList<AssemblyIdentity> References)
 {
     /// <summary>Gets the assembly's simple name.</summary>
     public string Name => Identity.Name;
+
+    /// <summary>Gets the value of the assembly's <c>AssemblyInformationalVersionAttribute</c>, if present.</summary>
+    public string? InformationalVersion { get; init; }
 
     /// <summary>Gets the full names of the classes that implement <see cref="IPlugin"/>, abstract ones included.</summary>
     public IReadOnlySet<string> PluginBaseTypes { get; init; } = new HashSet<string>();

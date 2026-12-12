@@ -80,7 +80,7 @@ internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolv
         }
 
         var errors = new List<Exception>();
-        var args = new ExtensionsChangedEventArgs(plugin.Id, change);
+        var args = new ExtensionsChangedEventArgs(plugin.Key, change);
         foreach (var subscriber in affected)
         {
             subscriber.Notify(args, errors);

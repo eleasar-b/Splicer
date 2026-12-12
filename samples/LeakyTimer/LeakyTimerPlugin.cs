@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 using Splicer;
 
+[assembly: SplicerPlugin("270e7e2c-f9a5-4379-b443-925b45be842b", "LeakyTimer")]
+
 namespace LeakyTimer;
 
 /// <summary>Broken on purpose: starts a timer and does not dispose it in <see cref="OnStopping"/>.</summary>

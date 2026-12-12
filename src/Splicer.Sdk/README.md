@@ -10,7 +10,9 @@ An MSBuild project SDK for [Splicer](https://github.com/eleasar-b/splicer) plug-
 - `SplicerShared="true"` on a reference: compile against it, but do not copy it (host contracts
   and other plug-ins' contracts),
 - `<SplicerProjectKind>Contract</SplicerProjectKind>`: adds `[assembly: SplicerContract]`,
-- `<SplicerDeployDirectory>`: copies the plug-in into `<dir>/<AssemblyName>/` after every build.
+- `<SplicerDeployDirectory>`: copies the plug-in into `<dir>/<AssemblyName>/` after every build,
+- copies `wwwroot/**` into the plug-in folder; `<SplicerNpmBuild>true</SplicerNpmBuild>` runs
+  `npm run build` before each build.
 
 ```xml
 <Project Sdk="EByte.Splicer.Sdk/0.2.0">

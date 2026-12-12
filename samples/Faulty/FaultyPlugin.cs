@@ -1,4 +1,7 @@
 using Samples.HostContracts;
+using Splicer;
+
+[assembly: SplicerPlugin("af10e799-1ea7-466c-b240-347263b96a97", "Faulty")]
 
 namespace Faulty;
 

@@ -1,9 +1,10 @@
 // A web API that plug-ins extend at run time.
 //
 //   dotnet run --project samples/Samples.WebHost   (launchSettings.json selects Development, which maps /plugins)
-//   curl localhost:5000/todos                      -> [] (appsettings.json loads TodoApi at start)
+//   curl localhost:5000/api/todoapi/todos          -> [] (appsettings.json loads TodoApi at start)
+//   curl localhost:5000/apps/todoapi/index.js      -> the plug-in's frontend entry module
 //   curl -X DELETE localhost:5000/plugins/TodoApi  -> unloads it and reports whether it left memory
-//   curl localhost:5000/todos                      -> 404
+//   curl localhost:5000/api/todoapi/todos          -> 404
 //   curl -X POST localhost:5000/plugins/TodoApi    -> loads the plug-in again
 using System.Reflection;
 using Splicer;
@@ -18,13 +19,14 @@ var pluginDirectory = builder.Configuration["PluginDirectory"]
 var plugins = app.Services.GetRequiredService<PluginHost>();
 
 app.MapPluginControllers();
+app.MapPluginStaticFiles();
 
 // Demo only: these endpoints have no authentication and are mapped in the Development environment
 // only. A real application must protect them like any other administrative API.
 if (app.Environment.IsDevelopment())
 {
     var admin = app.MapGroup("/plugins");
-    admin.MapGet("/", () => plugins.Plugins.Select(p => p.Id));
+    admin.MapGet("/", () => plugins.Plugins.Select(p => p.Key));
     admin.MapPost("/{name}", (string name) =>
     {
         // Only a plain folder name: no path separators or "..", so the folder stays below the plug-in directory.
@@ -41,7 +43,7 @@ if (app.Environment.IsDevelopment())
 
         try
         {
-            return Results.Ok($"Loaded {plugins.Load(folder).Id}.");
+            return Results.Ok($"Loaded {plugins.Load(folder).Key}.");
         }
         catch (PluginException ex)
         {
@@ -49,12 +51,12 @@ if (app.Environment.IsDevelopment())
             return Results.Conflict(ex.Message);
         }
     });
-    admin.MapDelete("/{id}", async (string id) =>
+    admin.MapDelete("/{key}", async (string key) =>
     {
         UnloadResult result;
         try
         {
-            result = plugins.Unload(id);
+            result = plugins.Unload(key);
         }
         catch (PluginException ex)
         {

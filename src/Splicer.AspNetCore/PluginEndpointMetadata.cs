@@ -4,12 +4,12 @@ namespace Splicer.AspNetCore;
 /// Endpoint metadata that names the plug-in an endpoint belongs to. Every endpoint of a plug-in controller has it,
 /// e.g. <c>context.GetEndpoint()?.Metadata.GetMetadata&lt;PluginEndpointMetadata&gt;()</c>.
 /// </summary>
-/// <param name="pluginId">The id of the plug-in that provides the controller.</param>
-public sealed class PluginEndpointMetadata(string pluginId)
+/// <param name="pluginKey">The key of the plug-in that provides the controller.</param>
+public sealed class PluginEndpointMetadata(string pluginKey)
 {
-    /// <summary>Gets the id of the plug-in that provides the controller.</summary>
-    public string PluginId { get; } = pluginId;
+    /// <summary>Gets the key of the plug-in that provides the controller.</summary>
+    public string PluginKey { get; } = pluginKey;
 
     /// <inheritdoc />
-    public override string ToString() => $"Plug-in: {PluginId}";
+    public override string ToString() => $"Plug-in: {PluginKey}";
 }

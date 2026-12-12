@@ -32,34 +32,34 @@ internal sealed class PluginTransitions(
         var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var step in plan)
         {
-            if (step.DependencyIds.FirstOrDefault(failed.Contains) is { } failedDependency)
+            if (step.DependencyKeys.FirstOrDefault(failed.Contains) is { } failedDependency)
             {
-                failed.Add(step.Plugin.Id);
-                failures.Add($"Plug-in '{step.Plugin.Id}' was not loaded because '{failedDependency}' failed.");
+                failed.Add(step.Plugin.Key);
+                failures.Add($"Plug-in '{step.Plugin.Key}' was not loaded because '{failedDependency}' failed.");
                 continue;
             }
 
             try
             {
-                var dependencies = step.DependencyIds.Select(id => plugins[id]).ToList();
+                var dependencies = step.DependencyKeys.Select(key => plugins[key]).ToList();
                 lifecycle.Start(step.Plugin, dependencies, plugins.Add, plugins.Remove);
             }
             catch (PluginException ex)
             {
-                failed.Add(step.Plugin.Id);
+                failed.Add(step.Plugin.Key);
                 failures.Add(ex.Message);
                 continue;
             }
 
             loaded.Add(step.Plugin);
-            foreach (var error in extensions.Notify(plugins[step.Plugin.Id], ExtensionChange.Added))
+            foreach (var error in extensions.Notify(plugins[step.Plugin.Key], ExtensionChange.Added))
             {
-                Trace.TraceWarning($"Splicer: an IExtensions handler failed after '{step.Plugin.Id}' was loaded: {error}");
+                Trace.TraceWarning($"Splicer: an IExtensions handler failed after '{step.Plugin.Key}' was loaded: {error}");
             }
 
             if (Raise(events.OnLoaded, step.Plugin) is { } loadedError)
             {
-                Trace.TraceWarning($"Splicer: a PluginLoaded handler failed for '{step.Plugin.Id}': {loadedError}");
+                Trace.TraceWarning($"Splicer: a PluginLoaded handler failed for '{step.Plugin.Key}': {loadedError}");
             }
         }
 
@@ -67,23 +67,23 @@ internal sealed class PluginTransitions(
     }
 
     /// <summary>Stops and unloads plug-ins in the given order. Errors are recorded in the result.</summary>
-    /// <param name="order">The ids, dependents first.</param>
+    /// <param name="order">The keys, dependents first.</param>
     /// <param name="result">Receives the load contexts and the errors.</param>
     public void Unload(IEnumerable<string> order, UnloadResult result)
     {
-        foreach (var id in order)
+        foreach (var key in order)
         {
-            UnloadOne(id, result);
+            UnloadOne(key, result);
         }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void UnloadOne(string id, UnloadResult result)
+    private void UnloadOne(string key, UnloadResult result)
     {
-        var plugin = plugins[id];
+        var plugin = plugins[key];
         if (Raise(events.OnUnloading, plugin.Descriptor) is { } unloadingError)
         {
-            result.AddStopError(id, unloadingError);
+            result.AddStopError(key, unloadingError);
         }
 
         // From here on the plug-in's services are no longer handed out, so handlers that refresh
@@ -91,14 +91,14 @@ internal sealed class PluginTransitions(
         plugins.MarkUnloading(plugin);
         foreach (var error in extensions.Notify(plugin, ExtensionChange.Removed))
         {
-            result.AddStopError(id, error);
+            result.AddStopError(key, error);
         }
 
         plugins.Remove(plugin);
         PluginLifecycle.Stop(plugin, result);
         if (Raise(events.OnUnloaded, plugin.Descriptor) is { } unloadedError)
         {
-            result.AddStopError(id, unloadedError);
+            result.AddStopError(key, unloadedError);
         }
     }
 

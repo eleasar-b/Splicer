@@ -1,12 +1,12 @@
 namespace Splicer.AspNetCore;
 
 /// <summary>What a plug-in controller's request needs from its plug-in. Dropped when the plug-in is unloaded.</summary>
-/// <param name="pluginId">The plug-in id.</param>
+/// <param name="pluginKey">The plug-in key.</param>
 /// <param name="services">The plug-in's own service provider; each request gets a scope of it.</param>
-internal sealed class PluginRequests(string pluginId, IServiceProvider services)
+internal sealed class PluginRequests(string pluginKey, IServiceProvider services)
 {
-    /// <summary>Gets the plug-in id.</summary>
-    public string PluginId { get; } = pluginId;
+    /// <summary>Gets the plug-in key.</summary>
+    public string PluginKey { get; } = pluginKey;
 
     /// <summary>Gets the plug-in's own service provider.</summary>
     public IServiceProvider Services { get; } = services;

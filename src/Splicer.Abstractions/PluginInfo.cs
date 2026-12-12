@@ -3,9 +3,10 @@ using System.Reflection;
 namespace Splicer;
 
 /// <summary>Information about the current plug-in. Can be injected into the plug-in's own services.</summary>
-/// <param name="Id">The plug-in's id.</param>
+/// <param name="Id">The plug-in's id, which never changes (see <see cref="SplicerPluginAttribute"/>).</param>
+/// <param name="Key">The plug-in's programming key, its address and namespace.</param>
 /// <param name="Directory">Full path of the plug-in's folder.</param>
-public sealed record PluginInfo(string Id, string Directory)
+public sealed record PluginInfo(Guid Id, string Key, string Directory)
 {
     /// <summary>
     /// Gets the plug-in's main assembly (the one with the <see cref="IPlugin"/> implementation), or

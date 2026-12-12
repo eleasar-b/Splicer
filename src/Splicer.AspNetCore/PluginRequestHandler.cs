@@ -19,7 +19,7 @@ internal static class PluginRequestHandler
     {
         var stub = new Endpoint(
             requestDelegate: null,
-            new EndpointMetadataCollection(new RouteDiagnostics(template), new PluginEndpointMetadata(plugin.PluginId)),
+            new EndpointMetadataCollection(new RouteDiagnostics(template), new PluginEndpointMetadata(plugin.PluginKey)),
             displayName);
         return context => InvokeAsync(context, inner, plugin, stub);
     }

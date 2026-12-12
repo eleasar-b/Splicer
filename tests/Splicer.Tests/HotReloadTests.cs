@@ -18,7 +18,7 @@ public sealed class HotReloadTests
         var result = host.Reload("Greeter");
 
         Assert.Equal(["Shouter", "Greeter"], result.Unloaded.UnloadedPlugins);
-        Assert.Equal(["Greeter", "Shouter"], result.Loaded.Select(p => p.Id));
+        Assert.Equal(["Greeter", "Shouter"], result.Loaded.Select(p => p.Key));
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
         Assert.True(result.Unloaded.WaitForCollection(TestHost.CollectionTimeout), "Old generation still in memory");
     }
@@ -34,7 +34,7 @@ public sealed class HotReloadTests
 
         Assert.Throws<PluginException>(() => host.Reload("Greeter"));
 
-        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Id));
+        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Key));
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
     }
 
@@ -52,7 +52,7 @@ public sealed class HotReloadTests
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
         var args = await reloaded.WaitAsync(s_eventTimeout);
 
-        Assert.Equal(["Greeter", "Shouter"], args.Loaded.Select(p => p.Id));
+        Assert.Equal(["Greeter", "Shouter"], args.Loaded.Select(p => p.Key));
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
         Assert.True(args.Unloaded!.WaitForCollection(TestHost.CollectionTimeout), "Old generation still in memory");
     }
@@ -69,7 +69,7 @@ public sealed class HotReloadTests
 
         var loaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
         CopyFolder(source["Shouter"], sandbox["Shouter"]);
-        Assert.Equal(["Shouter"], (await loaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Id));
+        Assert.Equal(["Shouter"], (await loaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Key));
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
 
         var unloaded = Next<PluginReloadedEventArgs>(h => watcher.Reloaded += h);
@@ -114,7 +114,7 @@ public sealed class HotReloadTests
         var args = await reloaded.WaitAsync(s_eventTimeout);
 
         Assert.NotNull(args.Unloaded);
-        Assert.Equal(["Greeter"], args.Loaded.Select(p => p.Id));
+        Assert.Equal(["Greeter"], args.Loaded.Select(p => p.Key));
     }
 
     /// <summary>A plug-in that writes data files into its folder does not reload itself.</summary>
@@ -147,7 +147,7 @@ public sealed class HotReloadTests
         var dll = Path.Combine(sandbox["Greeter"], "Greeter.dll");
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
 
-        Assert.Equal(["Greeter"], (await reloaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Id));
+        Assert.Equal(["Greeter"], (await reloaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Key));
     }
 
     private static Task<T> Next<T>(Action<EventHandler<T>> subscribe)

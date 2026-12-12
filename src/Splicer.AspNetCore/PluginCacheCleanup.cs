@@ -34,17 +34,17 @@ internal sealed partial class PluginCacheCleanup : IDisposable
     }
 
     /// <summary>Cleans the caches after a plug-in's controllers were removed and its requests drained.</summary>
-    /// <param name="pluginId">The plug-in id, for the log.</param>
+    /// <param name="pluginKey">The plug-in key, for the log.</param>
     /// <param name="inFlight">The plug-in's requests.</param>
     /// <param name="drained">False if requests were still running when the drain timed out.</param>
     /// <param name="timeout">The drain timeout, for the log.</param>
-    public void AfterUnload(string pluginId, InFlightRequests inFlight, bool drained, TimeSpan timeout)
+    public void AfterUnload(string pluginKey, InFlightRequests inFlight, bool drained, TimeSpan timeout)
     {
         RemovePluginTypes();
         if (!drained)
         {
             // The requests that are still running fill the caches again; clean up once they are done.
-            LogDrainTimeout(_logger, pluginId, inFlight.Count, timeout);
+            LogDrainTimeout(_logger, pluginKey, inFlight.Count, timeout);
             _ = CleanUpAfterRequestsAsync(inFlight);
         }
     }
@@ -89,6 +89,6 @@ internal sealed partial class PluginCacheCleanup : IDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "Splicer cannot find these framework caches in this ASP.NET Core version: {Targets}. Unloaded plug-ins may stay in memory.")]
     private static partial void LogMissingCacheTargets(ILogger logger, string targets);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Plug-in '{PluginId}' is unloaded while {Count} request(s) are still running after {Timeout}. It stays in memory until they end.")]
-    private static partial void LogDrainTimeout(ILogger logger, string pluginId, int count, TimeSpan timeout);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Plug-in '{PluginKey}' is unloaded while {Count} request(s) are still running after {Timeout}. It stays in memory until they end.")]
+    private static partial void LogDrainTimeout(ILogger logger, string pluginKey, int count, TimeSpan timeout);
 }

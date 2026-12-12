@@ -4,22 +4,22 @@ namespace Splicer;
 /// An exception thrown while a plug-in was loaded or unloaded, copied into plain strings. The exception object itself is
 /// not kept: its stack trace references the plug-in's code and would keep the plug-in in memory.
 /// </summary>
-/// <param name="PluginId">
+/// <param name="PluginKey">
 /// The plug-in being loaded or unloaded when the error happened. The failing code is either the
 /// plug-in's own or a host or extension handler that ran for it.
 /// </param>
 /// <param name="ExceptionType">The full name of the exception type.</param>
 /// <param name="Message">The exception message.</param>
 /// <param name="Details">The full exception text, including inner exceptions and stack traces.</param>
-public sealed record PluginError(string PluginId, string ExceptionType, string Message, string Details)
+public sealed record PluginError(string PluginKey, string ExceptionType, string Message, string Details)
 {
     /// <summary>Copies an exception.</summary>
-    /// <param name="pluginId">The plug-in being loaded or unloaded.</param>
+    /// <param name="pluginKey">The plug-in being loaded or unloaded.</param>
     /// <param name="exception">The exception.</param>
     /// <returns>The detached copy.</returns>
-    internal static PluginError From(string pluginId, Exception exception)
+    internal static PluginError From(string pluginKey, Exception exception)
         => new(
-            pluginId,
+            pluginKey,
             exception.GetType().FullName ?? exception.GetType().Name,
             Describe(exception, e => e.Message),
             Describe(exception, e => e.ToString()));
@@ -43,7 +43,7 @@ public sealed record PluginError(string PluginId, string ExceptionType, string M
         }
     }
 
-    /// <summary>Returns the plug-in id and the full exception text.</summary>
+    /// <summary>Returns the plug-in key and the full exception text.</summary>
     /// <returns>A description of the error.</returns>
-    public override string ToString() => $"{PluginId}: {Details}";
+    public override string ToString() => $"{PluginKey}: {Details}";
 }

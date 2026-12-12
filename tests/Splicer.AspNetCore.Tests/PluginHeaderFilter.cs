@@ -15,7 +15,7 @@ internal static class PluginHeaderFilter
     public static ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var plugin = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<PluginEndpointMetadata>();
-        context.HttpContext.Response.Headers[HeaderName] = plugin?.PluginId ?? "none";
+        context.HttpContext.Response.Headers[HeaderName] = plugin?.PluginKey ?? "none";
         return next(context);
     }
 }

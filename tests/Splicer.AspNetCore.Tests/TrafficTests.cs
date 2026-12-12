@@ -18,7 +18,7 @@ public sealed class TrafficTests
             while (!stop.IsCancellationRequested)
             {
                 var (status, _) = await web.GetAsync("/host");
-                var (todos, _) = await web.GetAsync("/todos");
+                var (todos, _) = await web.GetAsync("/api/todoapi/todos");
                 lock (failures)
                 {
                     failures.AddRange(new[] { status, todos }.Where(s => s is not 200 and not 404));

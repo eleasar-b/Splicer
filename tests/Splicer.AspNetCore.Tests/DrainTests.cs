@@ -15,7 +15,7 @@ public sealed class DrainTests
             // Forget the requests that have already finished.
         }
 
-        var request = web.GetAsync($"/slow/{milliseconds}");
+        var request = web.GetAsync($"/api/slowapi/slow/{milliseconds}");
         Assert.True(await SlowRequests.Started.WaitAsync(TimeSpan.FromSeconds(10)), "The request never reached the controller.");
         return request;
     }
@@ -27,14 +27,14 @@ public sealed class DrainTests
         using var sandbox = new PluginSandbox("SlowApi");
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["SlowApi"]);
-        Assert.Equal(200, (await web.GetAsync("/slow/0")).Status);
+        Assert.Equal(200, (await web.GetAsync("/api/slowapi/slow/0")).Status);
 
         var request = await StartSlowRequestAsync(web, 1000);
         var result = await Task.Run(() => web.Plugins.Unload("SlowApi"));
 
         Assert.True(SlowRequests.Finished.Wait(0), "Unload returned before the request had finished.");
         Assert.Equal((200, "Waited 1000 ms"), await request);
-        Assert.Equal(404, (await web.GetAsync("/slow/0")).Status);
+        Assert.Equal(404, (await web.GetAsync("/api/slowapi/slow/0")).Status);
         await LeakAssert.CollectedAsync(result);
     }
 
@@ -45,7 +45,7 @@ public sealed class DrainTests
         using var sandbox = new PluginSandbox("SlowApi");
         await using var web = await WebTestHost.StartAsync(o => o.DrainTimeout = TimeSpan.FromMilliseconds(100));
         web.Plugins.Load(sandbox["SlowApi"]);
-        Assert.Equal(200, (await web.GetAsync("/slow/0")).Status);
+        Assert.Equal(200, (await web.GetAsync("/api/slowapi/slow/0")).Status);
 
         var request = await StartSlowRequestAsync(web, 5000);
         var clock = Stopwatch.StartNew();

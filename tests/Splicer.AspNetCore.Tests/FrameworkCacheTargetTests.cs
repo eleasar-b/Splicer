@@ -14,7 +14,7 @@ public sealed class FrameworkCacheTargetTests
         using var sandbox = new PluginSandbox("TodoApi");
         await using var web = await WebTestHost.StartAsync();
         web.Plugins.Load(sandbox["TodoApi"]);
-        Assert.Equal(200, (await web.GetAsync("/todos")).Status); // fills the caches
+        Assert.Equal(200, (await web.GetAsync("/api/todoapi/todos")).Status); // fills the caches
 
         Assert.Empty(FrameworkCaches.MissingTargets());
         Assert.Empty(new MvcCaches(web.Services).MissingTargets());

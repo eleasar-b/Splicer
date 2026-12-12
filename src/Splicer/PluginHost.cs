@@ -73,13 +73,13 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     }
 
     /// <summary>Checks whether a plug-in is loaded.</summary>
-    /// <param name="pluginId">The plug-in id.</param>
+    /// <param name="pluginKey">The plug-in key.</param>
     /// <returns>True if the plug-in is loaded.</returns>
-    public bool IsLoaded(string pluginId)
+    public bool IsLoaded(string pluginKey)
     {
         lock (_gate)
         {
-            return _plugins.Contains(pluginId);
+            return _plugins.Contains(pluginKey);
         }
     }
 
@@ -124,8 +124,8 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            descriptors.RemoveAll(d => _plugins.Contains(d.Id)
-                                       && PluginPaths.Comparer.Equals(_plugins[d.Id].Descriptor.Directory, d.Directory));
+            descriptors.RemoveAll(d => _plugins.Contains(d.Key)
+                                       && PluginPaths.Comparer.Equals(_plugins[d.Key].Descriptor.Directory, d.Directory));
             return LoadPlanned(_resolver.Plan(_plugins.Descriptors(), descriptors), unloaded: null);
         }
     }
@@ -134,17 +134,17 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// Unloads a plug-in. All plug-ins that depend on it (directly or indirectly) are stopped and
     /// unloaded first.
     /// </summary>
-    /// <param name="pluginId">The plug-in id.</param>
+    /// <param name="pluginKey">The plug-in key.</param>
     /// <returns>
     /// The result. Use <see cref="UnloadResult.WaitForCollection"/> to check whether the assemblies
     /// are actually gone from memory, and <see cref="UnloadResult.DiagnoseLeaks"/> to find out why not.
     /// </returns>
     /// <exception cref="PluginException">The plug-in is not loaded.</exception>
-    public UnloadResult Unload(string pluginId)
+    public UnloadResult Unload(string pluginKey)
     {
         lock (_gate)
         {
-            return UnloadAll(_plugins.UnloadOrder(_plugins.Require(pluginId).Id));
+            return UnloadAll(_plugins.UnloadOrder(_plugins.Require(pluginKey).Key));
         }
     }
 
@@ -154,20 +154,22 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// incompatible file leaves the running version in place. A start failure is different: the old
     /// generation is already unloaded then.
     /// </summary>
-    /// <param name="pluginId">The plug-in id.</param>
+    /// <param name="pluginKey">The plug-in key.</param>
     /// <returns>The old generation's unload result and the newly loaded plug-ins.</returns>
     /// <exception cref="PluginException">
-    /// The plug-in is not loaded, or the new files cannot be loaded (nothing was unloaded then), or a
+    /// The plug-in is not loaded, or the new files cannot be loaded or contain a plug-in with a different
+    /// id (nothing was unloaded then), or a
     /// plug-in failed to start: it and its dependents stay unloaded, the others are loaded anyway.
     /// <see cref="PluginException.Unloaded"/> then holds the old generation.
     /// </exception>
-    public ReloadResult Reload(string pluginId)
+    public ReloadResult Reload(string pluginKey)
     {
         lock (_gate)
         {
-            var order = _plugins.UnloadOrder(_plugins.Require(pluginId).Id);
-            var fresh = order.Select(id => PluginDescriptor.Read(_plugins[id].Descriptor.Directory)).ToList();
-            var remaining = _plugins.Descriptors().Where(d => !order.Contains(d.Id, StringComparer.OrdinalIgnoreCase));
+            var order = _plugins.UnloadOrder(_plugins.Require(pluginKey).Key);
+            var fresh = order.Select(key => PluginDescriptor.Read(_plugins[key].Descriptor.Directory)).ToList();
+            _plugins.CheckSameIds(order, fresh);
+            var remaining = _plugins.Descriptors().Where(d => !order.Contains(d.Key, StringComparer.OrdinalIgnoreCase));
             var plan = _resolver.Plan(remaining, fresh);
 
             var unloaded = UnloadAll(order);
@@ -196,14 +198,14 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <c>EByte.Splicer.AspNetCore</c>). Drop every reference to it, and to the services it created,
     /// when the plug-in is unloaded (<see cref="PluginUnloading"/>); otherwise the plug-in stays in memory.
     /// </summary>
-    /// <param name="pluginId">The plug-in id.</param>
+    /// <param name="pluginKey">The plug-in key.</param>
     /// <returns>The plug-in's service provider.</returns>
     /// <exception cref="PluginException">The plug-in is not loaded.</exception>
-    public IServiceProvider GetPluginServices(string pluginId)
+    public IServiceProvider GetPluginServices(string pluginKey)
     {
         lock (_gate)
         {
-            return _plugins.Require(pluginId).Services;
+            return _plugins.Require(pluginKey).Services;
         }
     }
 
@@ -244,7 +246,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             _disposed = true;
             while (_plugins.InLoadOrder.Count > 0)
             {
-                foreach (var error in UnloadAll(_plugins.UnloadOrder(_plugins.InLoadOrder[0].Id)).StopErrors)
+                foreach (var error in UnloadAll(_plugins.UnloadOrder(_plugins.InLoadOrder[0].Key)).StopErrors)
                 {
                     Trace.TraceWarning($"Splicer: error while unloading plug-ins on dispose: {error}");
                 }

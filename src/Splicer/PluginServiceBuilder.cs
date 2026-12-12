@@ -56,7 +56,7 @@ internal sealed class PluginServiceBuilder
             AddExportedServices(services, dependency);
         }
 
-        services.AddSingleton(new PluginInfo(plugin.Id, plugin.Directory)
+        services.AddSingleton(new PluginInfo(plugin.Id, plugin.Key, plugin.Directory)
         {
             Assembly = plugin.IsContractPackage ? null : instance.GetType().Assembly,
         });
