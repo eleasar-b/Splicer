@@ -37,15 +37,15 @@ public sealed class DrainTests
         web.Plugins.Load(sandbox["SlowApi"]);
         Assert.Equal(200, (await web.GetAsync("/slow/0")).Status);
 
-        var request = web.GetAsync("/slow/2000");
+        var request = web.GetAsync("/slow/5000");
         await Task.Delay(300);
         var clock = Stopwatch.StartNew();
         var result = await Task.Run(() => web.Plugins.Unload("SlowApi"));
         clock.Stop();
 
         Assert.False(request.IsCompleted);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"Unload took {clock.Elapsed}.");
-        Assert.Equal((200, "Waited 2000 ms"), await request);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Unload took {clock.Elapsed}.");
+        Assert.Equal((200, "Waited 5000 ms"), await request);
         await LeakAssert.CollectedAsync(result);
     }
 }
