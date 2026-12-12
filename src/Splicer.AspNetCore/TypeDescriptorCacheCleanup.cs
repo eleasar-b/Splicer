@@ -44,10 +44,19 @@ internal static class TypeDescriptorCacheCleanup
         }
     }
 
-    /// <summary>Checks that the caches can be found: type-keyed tables and the provider table's node chain.</summary>
-    /// <returns>True if the cleanup has something to work on.</returns>
+    /// <summary>
+    /// Checks that the caches can be found: type-keyed tables and the provider table's node chain.
+    /// Since .NET 11, <see cref="TypeDescriptor"/> keeps its per-type data in tables that drop
+    /// collectible types on their own (<c>CollectibleKeyConcurrentHashtable</c>); nothing needs cleaning then.
+    /// </summary>
+    /// <returns>True if the cleanup has something to work on, or the framework does not need it.</returns>
     public static bool CanFindCaches()
     {
+        if (typeof(TypeDescriptor).GetFields(StaticFields).Any(f => f.FieldType.Name.StartsWith("CollectibleKey", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
         var tables = typeof(TypeDescriptor).GetFields(StaticFields).Where(f => typeof(IDictionary).IsAssignableFrom(f.FieldType)).ToList();
         var nodes = tables.Select(f => f.GetValue(null)).OfType<IDictionary>().Where(t => !TypeKeyedCaches.IsKeyedByType(t.GetType()))
             .SelectMany(Snapshot).OfType<object>();
