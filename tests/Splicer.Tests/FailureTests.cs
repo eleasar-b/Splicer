@@ -86,7 +86,7 @@ public sealed class FailureTests : IDisposable
         {
             onStartingThread = host.GetServices<ICommand>().Count;
             var other = new Thread(() => onOtherThread = host.GetServices<ICommand>().Count);
-            other.UnsafeStart(); // no ExecutionContext from the plug-in's start
+            other.Start(); // a real thread: Task.Run(...).Result may run the task inline on this one
             other.Join();
         };
         FaultSwitches.ThrowOnStarted = true;
