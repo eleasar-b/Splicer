@@ -14,10 +14,10 @@ public sealed class FallbackServiceProviderTests
     [Fact]
     public void Unconfigured_options_come_from_the_host()
     {
-        using var host = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 7).BuildServiceProvider();
-        using var plugin = new ServiceCollection().AddOptions().BuildServiceProvider();
+        using var hostServiceProvider = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 7).BuildServiceProvider();
+        using var pluginServiceProvider = new ServiceCollection().AddOptions().BuildServiceProvider();
 
-        var options = new FallbackServiceProvider(plugin, host).GetRequiredService<IOptions<JsonOptions>>();
+        var options = new FallbackServiceProvider(pluginServiceProvider, hostServiceProvider).GetRequiredService<IOptions<JsonOptions>>();
 
         Assert.Equal(7, options.Value.SerializerOptions.MaxDepth);
     }
@@ -26,10 +26,10 @@ public sealed class FallbackServiceProviderTests
     [Fact]
     public void Options_the_plugin_configures_come_from_the_plugin()
     {
-        using var host = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 7).BuildServiceProvider();
-        using var plugin = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 3).BuildServiceProvider();
+        using var hostServiceProvider = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 7).BuildServiceProvider();
+        using var pluginServiceProvider = new ServiceCollection().Configure<JsonOptions>(o => o.SerializerOptions.MaxDepth = 3).BuildServiceProvider();
 
-        var options = new FallbackServiceProvider(plugin, host).GetRequiredService<IOptions<JsonOptions>>();
+        var options = new FallbackServiceProvider(pluginServiceProvider, hostServiceProvider).GetRequiredService<IOptions<JsonOptions>>();
 
         Assert.Equal(3, options.Value.SerializerOptions.MaxDepth);
     }
@@ -38,24 +38,24 @@ public sealed class FallbackServiceProviderTests
     [Fact]
     public void Plugin_registrations_of_framework_types_win()
     {
-        var own = new PassThroughAuthorizationHandler();
-        using var host = new ServiceCollection().AddSingleton<IAuthorizationHandler>(new PassThroughAuthorizationHandler()).BuildServiceProvider();
-        using var plugin = new ServiceCollection().AddSingleton<IAuthorizationHandler>(own).BuildServiceProvider();
+        var ownPassThroughAuthorizationHandler = new PassThroughAuthorizationHandler();
+        using var hostServiceProvider = new ServiceCollection().AddSingleton<IAuthorizationHandler>(new PassThroughAuthorizationHandler()).BuildServiceProvider();
+        using var pluginServiceProvider = new ServiceCollection().AddSingleton<IAuthorizationHandler>(ownPassThroughAuthorizationHandler).BuildServiceProvider();
 
-        var services = new FallbackServiceProvider(plugin, host);
+        var fallbackServiceProvider = new FallbackServiceProvider(pluginServiceProvider, hostServiceProvider);
 
-        Assert.Same(own, services.GetRequiredService<IAuthorizationHandler>());
-        Assert.Same(own, Assert.Single(services.GetServices<IAuthorizationHandler>()));
+        Assert.Same(ownPassThroughAuthorizationHandler, fallbackServiceProvider.GetRequiredService<IAuthorizationHandler>());
+        Assert.Same(ownPassThroughAuthorizationHandler, Assert.Single(fallbackServiceProvider.GetServices<IAuthorizationHandler>()));
     }
 
     /// <summary>What the plug-in does not register comes from the host.</summary>
     [Fact]
     public void Missing_services_come_from_the_host()
     {
-        var hosts = new PassThroughAuthorizationHandler();
-        using var host = new ServiceCollection().AddSingleton<IAuthorizationHandler>(hosts).BuildServiceProvider();
-        using var plugin = new ServiceCollection().BuildServiceProvider();
+        var hostsPassThroughAuthorizationHandler = new PassThroughAuthorizationHandler();
+        using var hostServiceProvider = new ServiceCollection().AddSingleton<IAuthorizationHandler>(hostsPassThroughAuthorizationHandler).BuildServiceProvider();
+        using var pluginServiceProvider = new ServiceCollection().BuildServiceProvider();
 
-        Assert.Same(hosts, new FallbackServiceProvider(plugin, host).GetRequiredService<IAuthorizationHandler>());
+        Assert.Same(hostsPassThroughAuthorizationHandler, new FallbackServiceProvider(pluginServiceProvider, hostServiceProvider).GetRequiredService<IAuthorizationHandler>());
     }
 }

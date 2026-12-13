@@ -22,17 +22,17 @@ public sealed record LeakReport(string PluginKey, IReadOnlyList<LeakCause> Cause
     /// <returns>A multi-line text.</returns>
     public override string ToString()
     {
-        var text = new StringBuilder(Summary);
-        foreach (var cause in Causes)
+        var textStringBuilder = new StringBuilder(Summary);
+        foreach (var leakCause in Causes)
         {
-            text.AppendLine().Append("  ").Append(cause.Kind).Append(": ").Append(cause.Path);
+            textStringBuilder.AppendLine().Append("  ").Append(leakCause.Kind).Append(": ").Append(leakCause.Path);
         }
 
         if (!IsComplete)
         {
-            text.AppendLine().Append("  (The search stopped early; there may be more causes.)");
+            textStringBuilder.AppendLine().Append("  (The search stopped early; there may be more causes.)");
         }
 
-        return text.ToString();
+        return textStringBuilder.ToString();
     }
 }

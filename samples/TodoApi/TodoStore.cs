@@ -22,8 +22,8 @@ public sealed class TodoStore
     /// <returns>The new item.</returns>
     public TodoItem Add(string title)
     {
-        var item = new TodoItem(Interlocked.Increment(ref _nextId), title, Done: false);
-        _items[item.Id] = item;
-        return item;
+        var todoItem = new TodoItem(Interlocked.Increment(ref _nextId), title, Done: false);
+        _items[todoItem.Id] = todoItem;
+        return todoItem;
     }
 }

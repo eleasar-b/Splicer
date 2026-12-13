@@ -23,35 +23,35 @@ namespace EByte.Splicer;
 /// </remarks>
 public sealed class PluginHost : IDisposable, IPluginHostEvents
 {
-    private readonly Lock _gate = new();
-    private readonly PluginTable _plugins;
+    private readonly Lock _gateLock = new();
+    private readonly PluginTable _pluginTable;
     private readonly HashSet<string> _shared;
-    private readonly DependencyResolver _resolver;
-    private readonly ExtensionRegistry _extensions;
-    private readonly PluginTransitions _transitions;
+    private readonly DependencyResolver _dependencyResolver;
+    private readonly ExtensionRegistry _extensionRegistry;
+    private readonly PluginTransitions _pluginTransitions;
     private readonly LeakDetector _leakDetector;
     private bool _disposed;
 
     /// <summary>Initializes a host without host services. Use <c>AddSplicer</c> to integrate with a host's container.</summary>
-    /// <param name="options">Optional options.</param>
-    public PluginHost(SplicerOptions? options = null)
-        : this(options ?? new SplicerOptions(), hostProvider: null, hostServices: null)
+    /// <param name="splicerOptions">Optional options.</param>
+    public PluginHost(SplicerOptions? splicerOptions = null)
+        : this(splicerOptions ?? new SplicerOptions(), hostServiceProvider: null, hostServices: null)
     {
     }
 
     /// <summary>Initializes a host that exposes host services to plug-ins.</summary>
-    /// <param name="options">The options.</param>
-    /// <param name="hostProvider">The host's service provider.</param>
+    /// <param name="splicerOptions">The options.</param>
+    /// <param name="hostServiceProvider">The host's service provider.</param>
     /// <param name="hostServices">The host's registrations.</param>
-    internal PluginHost(SplicerOptions options, IServiceProvider? hostProvider, IEnumerable<ServiceDescriptor>? hostServices)
+    internal PluginHost(SplicerOptions splicerOptions, IServiceProvider? hostServiceProvider, IEnumerable<ServiceDescriptor>? hostServices)
     {
-        _plugins = new PluginTable(_gate);
-        _shared = options.AllSharedAssemblies();
-        _resolver = new DependencyResolver(_shared);
-        _extensions = new ExtensionRegistry(_plugins.ResolveAll);
-        var lifecycle = new PluginLifecycle(_shared, new PluginServiceBuilder(hostProvider, hostServices, options, _shared, _extensions));
-        _transitions = new PluginTransitions(_plugins, lifecycle, _extensions, this);
-        _leakDetector = new LeakDetector(_shared, hostProvider, LivePlugins, this, _extensions);
+        _pluginTable = new PluginTable(_gateLock);
+        _shared = splicerOptions.AllSharedAssemblies();
+        _dependencyResolver = new DependencyResolver(_shared);
+        _extensionRegistry = new ExtensionRegistry(_pluginTable.ResolveAll);
+        var pluginLifecycle = new PluginLifecycle(_shared, new PluginServiceBuilder(hostServiceProvider, hostServices, splicerOptions, _shared, _extensionRegistry));
+        _pluginTransitions = new PluginTransitions(_pluginTable, pluginLifecycle, _extensionRegistry, this);
+        _leakDetector = new LeakDetector(_shared, hostServiceProvider, LivePlugins, this, _extensionRegistry);
     }
 
     /// <summary>Raised after a plug-in has been loaded and started.</summary>
@@ -71,9 +71,9 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     {
         get
         {
-            lock (_gate)
+            lock (_gateLock)
             {
-                return _plugins.Descriptors();
+                return _pluginTable.Descriptors();
             }
         }
     }
@@ -83,9 +83,9 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <returns>True if the plug-in is loaded.</returns>
     public bool IsLoaded(string pluginKey)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            return _plugins.Contains(pluginKey);
+            return _pluginTable.Contains(pluginKey);
         }
     }
 
@@ -99,12 +99,12 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <exception cref="ObjectDisposedException">The host has been disposed.</exception>
     public PluginDescriptor Load(string pluginDirectory)
     {
-        var descriptor = PluginDescriptor.Read(pluginDirectory);
-        lock (_gate)
+        var pluginDescriptor = PluginDescriptor.Read(pluginDirectory);
+        lock (_gateLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            LoadPlanned(_resolver.Plan(_plugins.Descriptors(), [descriptor]), unloaded: null);
-            return descriptor;
+            LoadPlanned(_dependencyResolver.Plan(_pluginTable.Descriptors(), [pluginDescriptor]), unloadResult: null);
+            return pluginDescriptor;
         }
     }
 
@@ -138,12 +138,12 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             }
         }
 
-        lock (_gate)
+        lock (_gateLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             // By folder, not by key: a new release in a loaded folder may have changed its key
-            descriptors.RemoveAll(d => _plugins.InLoadOrder.Any(p => PluginPaths.Comparer.Equals(p.Descriptor.Directory, d.Directory)));
-            return LoadPlanned(_resolver.Plan(_plugins.Descriptors(), descriptors, failed), unloaded: null, failed);
+            descriptors.RemoveAll(d => _pluginTable.InLoadOrder.Any(p => PluginPaths.Comparer.Equals(p.Descriptor.Directory, d.Directory)));
+            return LoadPlanned(_dependencyResolver.Plan(_pluginTable.Descriptors(), descriptors, failed), unloadResult: null, failed);
         }
     }
 
@@ -159,9 +159,9 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <exception cref="PluginException">The plug-in is not loaded.</exception>
     public UnloadResult Unload(string pluginKey)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            return UnloadAll(_plugins.UnloadOrder(_plugins.Require(pluginKey).Key));
+            return UnloadAll(_pluginTable.UnloadOrder(_pluginTable.Require(pluginKey).Key));
         }
     }
 
@@ -181,16 +181,16 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// </exception>
     public ReloadResult Reload(string pluginKey)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            var order = _plugins.UnloadOrder(_plugins.Require(pluginKey).Key);
-            var fresh = order.Select(key => PluginDescriptor.Read(_plugins[key].Descriptor.Directory)).ToList();
-            _plugins.CheckSameIds(order, fresh);
-            var remaining = _plugins.Descriptors().Where(d => !order.Contains(d.Key, PluginKeyFormat.Comparer));
-            var plan = _resolver.Plan(remaining, fresh);
+            var order = _pluginTable.UnloadOrder(_pluginTable.Require(pluginKey).Key);
+            var fresh = order.Select(key => PluginDescriptor.Read(_pluginTable[key].Descriptor.Directory)).ToList();
+            _pluginTable.CheckSameIds(order, fresh);
+            var remaining = _pluginTable.Descriptors().Where(d => !order.Contains(d.Key, PluginKeyFormat.Comparer));
+            var plan = _dependencyResolver.Plan(remaining, fresh);
 
-            var unloaded = UnloadAll(order);
-            return new ReloadResult(unloaded, LoadPlanned(plan, unloaded));
+            var unloadResult = UnloadAll(order);
+            return new ReloadResult(unloadResult, LoadPlanned(plan, unloadResult));
         }
     }
 
@@ -204,9 +204,9 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     public TService? GetService<TService>()
         where TService : class
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            return _plugins.Owners(typeof(TService)).LastOrDefault()?.Services.CreateScope().ServiceProvider.GetService<TService>();
+            return _pluginTable.Owners(typeof(TService)).LastOrDefault()?.Services.CreateScope().ServiceProvider.GetService<TService>();
         }
     }
 
@@ -220,9 +220,9 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <exception cref="PluginException">The plug-in is not loaded.</exception>
     public IServiceProvider GetPluginServices(string pluginKey)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            return _plugins.Require(pluginKey).Services;
+            return _pluginTable.Require(pluginKey).Services;
         }
     }
 
@@ -232,7 +232,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<TService> GetServices<TService>()
         where TService : class
-        => _plugins.ResolveAll(typeof(TService)).Cast<TService>().ToList();
+        => _pluginTable.ResolveAll(typeof(TService)).Cast<TService>().ToList();
 
     /// <summary>
     /// Gets a live view on all implementations of an extension point, with notifications when
@@ -245,7 +245,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <exception cref="ArgumentException"><typeparamref name="TService"/> comes from a plug-in.</exception>
     public IExtensions<TService> GetExtensions<TService>()
         where TService : class
-        => _extensions.CreateForHost<TService>();
+        => _extensionRegistry.CreateForHost<TService>();
 
     /// <summary>
     /// Unloads all plug-ins. Errors are written to <see cref="Trace"/>. Afterwards the host cannot
@@ -253,7 +253,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// </summary>
     public void Dispose()
     {
-        lock (_gate)
+        lock (_gateLock)
         {
             if (_disposed)
             {
@@ -261,39 +261,39 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             }
 
             _disposed = true;
-            while (_plugins.InLoadOrder.Count > 0)
+            while (_pluginTable.InLoadOrder.Count > 0)
             {
-                foreach (var error in UnloadAll(_plugins.UnloadOrder(_plugins.InLoadOrder[0].Key)).StopErrors)
+                foreach (var pluginError in UnloadAll(_pluginTable.UnloadOrder(_pluginTable.InLoadOrder[0].Key)).StopErrors)
                 {
-                    Trace.TraceWarning($"Splicer: error while unloading plug-ins on dispose: {error}");
+                    Trace.TraceWarning($"Splicer: error while unloading plug-ins on dispose: {pluginError}");
                 }
             }
         }
     }
 
     /// <inheritdoc />
-    void IPluginHostEvents.OnLoaded(PluginDescriptor plugin) => PluginLoaded?.Invoke(this, new PluginEventArgs(plugin));
+    void IPluginHostEvents.OnLoaded(PluginDescriptor pluginDescriptor) => PluginLoaded?.Invoke(this, new PluginEventArgs(pluginDescriptor));
 
     /// <inheritdoc />
-    void IPluginHostEvents.OnUnloading(PluginDescriptor plugin) => PluginUnloading?.Invoke(this, new PluginEventArgs(plugin));
+    void IPluginHostEvents.OnUnloading(PluginDescriptor pluginDescriptor) => PluginUnloading?.Invoke(this, new PluginEventArgs(pluginDescriptor));
 
     /// <inheritdoc />
-    void IPluginHostEvents.OnUnloaded(PluginDescriptor plugin) => PluginUnloaded?.Invoke(this, new PluginEventArgs(plugin));
+    void IPluginHostEvents.OnUnloaded(PluginDescriptor pluginDescriptor) => PluginUnloaded?.Invoke(this, new PluginEventArgs(pluginDescriptor));
 
     private List<LoadedPlugin> LivePlugins()
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            return [.. _plugins.InLoadOrder];
+            return [.. _pluginTable.InLoadOrder];
         }
     }
 
-    private List<PluginDescriptor> LoadPlanned(IReadOnlyList<PlannedLoad> plan, UnloadResult? unloaded, Dictionary<string, string>? failed = null)
+    private List<PluginDescriptor> LoadPlanned(IReadOnlyList<PlannedLoad> plan, UnloadResult? unloadResult, Dictionary<string, string>? failed = null)
     {
-        var (loaded, failures) = _transitions.Load(plan, failed);
+        var (loaded, failures) = _pluginTransitions.Load(plan, failed);
         if (failures.Count > 0)
         {
-            throw new PluginException(string.Join(Environment.NewLine, failures), loaded, unloaded);
+            throw new PluginException(string.Join(Environment.NewLine, failures), loaded, unloadResult);
         }
 
         return loaded;
@@ -301,8 +301,8 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
 
     private UnloadResult UnloadAll(List<string> order)
     {
-        var result = new UnloadResult(_leakDetector);
-        _transitions.Unload(order, result);
-        return result;
+        var unloadResult = new UnloadResult(_leakDetector);
+        _pluginTransitions.Unload(order, unloadResult);
+        return unloadResult;
     }
 }

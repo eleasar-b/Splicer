@@ -18,23 +18,23 @@ internal static class TypeKeyedCaches
     {
         for (var type = owner.GetType(); type is not null; type = type.BaseType)
         {
-            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            foreach (var fieldInfo in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             {
-                if (IsKeyedByType(field.FieldType) && field.GetValue(owner) is IDictionary cache)
+                if (IsKeyedByType(fieldInfo.FieldType) && fieldInfo.GetValue(owner) is IDictionary cacheDictionary)
                 {
-                    RemoveCollectibleKeys(cache);
+                    RemoveCollectibleKeys(cacheDictionary);
                 }
             }
         }
     }
 
     /// <summary>Removes the entries whose key involves a type from a collectible assembly.</summary>
-    /// <param name="cache">The cache; concurrent dictionaries can be changed while they are enumerated.</param>
-    public static void RemoveCollectibleKeys(IDictionary cache)
+    /// <param name="cacheDictionary">The cache; concurrent dictionaries can be changed while they are enumerated.</param>
+    public static void RemoveCollectibleKeys(IDictionary cacheDictionary)
     {
-        foreach (var key in cache.Keys.Cast<Type>().Where(CollectibleTypes.Involves).ToList())
+        foreach (var keyType in cacheDictionary.Keys.Cast<Type>().Where(CollectibleTypes.Involves).ToList())
         {
-            cache.Remove(key);
+            cacheDictionary.Remove(keyType);
         }
     }
 }

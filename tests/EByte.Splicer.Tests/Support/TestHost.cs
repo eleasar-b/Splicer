@@ -24,17 +24,17 @@ internal static class TestHost
     /// <returns>The host's service provider.</returns>
     public static ServiceProvider CreateProvider(Action<IServiceCollection> configure, Action<SplicerOptions>? options = null)
     {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        configure(services);
-        services.AddSplicer(o =>
+        var serviceCollection = new ServiceCollection();
+        serviceCollection.AddLogging();
+        configure(serviceCollection);
+        serviceCollection.AddSplicer(o =>
         {
             o.ExposeHostService<ILoggerFactory>()
                 .ExposeHostService(typeof(ILogger<>))
                 .SharedAssemblies.Add("HostContracts");
             options?.Invoke(o);
         });
-        return services.BuildServiceProvider();
+        return serviceCollection.BuildServiceProvider();
     }
 
     /// <summary>Runs garbage collections until the condition holds or the collection timeout expires.</summary>
@@ -61,11 +61,11 @@ internal static class TestHost
     /// <summary>
     /// Runs the Shouter plug-in's command. NoInlining keeps plug-in objects out of the caller's stack frame.
     /// </summary>
-    /// <param name="host">The host.</param>
+    /// <param name="pluginHost">The host.</param>
     /// <param name="input">The input text.</param>
     /// <returns>The command's output.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static string Shout(PluginHost host, string input) => host.GetService<ICommand>()!.Execute(input);
+    public static string Shout(PluginHost pluginHost, string input) => pluginHost.GetService<ICommand>()!.Execute(input);
 
     /// <summary>Checks whether any load context still holds an assembly with the given name.</summary>
     /// <param name="name">The assembly name.</param>

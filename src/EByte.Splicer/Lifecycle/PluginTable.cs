@@ -9,8 +9,8 @@ namespace EByte.Splicer.Lifecycle;
 /// <see cref="Owners"/> and <see cref="ResolveAll"/> may be called without the lock: other threads
 /// then see a snapshot that leaves out plug-ins that are still starting.
 /// </summary>
-/// <param name="gate">The host's lock.</param>
-internal sealed class PluginTable(Lock gate)
+/// <param name="gateLock">The host's lock.</param>
+internal sealed class PluginTable(Lock gateLock)
 {
     private readonly Dictionary<string, LoadedPlugin> _byKey = new(PluginKeyFormat.Comparer);
     private readonly List<LoadedPlugin> _loadOrder = [];
@@ -29,7 +29,7 @@ internal sealed class PluginTable(Lock gate)
     /// <returns>The plug-in.</returns>
     /// <exception cref="PluginException">The plug-in is not loaded.</exception>
     public LoadedPlugin Require(string key)
-        => _byKey.TryGetValue(key, out var plugin) ? plugin : throw new PluginException($"Plug-in '{key}' is not loaded.");
+        => _byKey.TryGetValue(key, out var loadedPlugin) ? loadedPlugin : throw new PluginException($"Plug-in '{key}' is not loaded.");
 
     /// <summary>Checks whether a plug-in is loaded.</summary>
     /// <param name="key">The plug-in key.</param>
@@ -37,11 +37,11 @@ internal sealed class PluginTable(Lock gate)
     public bool Contains(string key) => _byKey.ContainsKey(key);
 
     /// <summary>Adds a plug-in at the end of the load order.</summary>
-    /// <param name="plugin">The plug-in.</param>
-    public void Add(LoadedPlugin plugin)
+    /// <param name="loadedPlugin">The plug-in.</param>
+    public void Add(LoadedPlugin loadedPlugin)
     {
-        _byKey.Add(plugin.Key, plugin);
-        _loadOrder.Add(plugin);
+        _byKey.Add(loadedPlugin.Key, loadedPlugin);
+        _loadOrder.Add(loadedPlugin);
     }
 
     /// <summary>
@@ -51,16 +51,16 @@ internal sealed class PluginTable(Lock gate)
     public void PublishStarted() => UpdateResolvable();
 
     /// <summary>Removes exactly this plug-in instance if it is present.</summary>
-    /// <param name="plugin">The plug-in.</param>
-    public void Remove(LoadedPlugin plugin)
+    /// <param name="loadedPlugin">The plug-in.</param>
+    public void Remove(LoadedPlugin loadedPlugin)
     {
-        if (_byKey.TryGetValue(plugin.Key, out var current) && ReferenceEquals(current, plugin))
+        if (_byKey.TryGetValue(loadedPlugin.Key, out var currentLoadedPlugin) && ReferenceEquals(currentLoadedPlugin, loadedPlugin))
         {
-            _byKey.Remove(plugin.Key);
-            _loadOrder.Remove(plugin);
+            _byKey.Remove(loadedPlugin.Key);
+            _loadOrder.Remove(loadedPlugin);
         }
 
-        _unloading.Remove(plugin);
+        _unloading.Remove(loadedPlugin);
         UpdateResolvable();
     }
 
@@ -69,10 +69,10 @@ internal sealed class PluginTable(Lock gate)
     /// returned by <see cref="ResolveAll"/>, so handlers that refresh their extension list while it
     /// is removed do not pick it up again.
     /// </summary>
-    /// <param name="plugin">The plug-in.</param>
-    public void MarkUnloading(LoadedPlugin plugin)
+    /// <param name="loadedPlugin">The plug-in.</param>
+    public void MarkUnloading(LoadedPlugin loadedPlugin)
     {
-        _unloading.Add(plugin);
+        _unloading.Add(loadedPlugin);
         UpdateResolvable();
     }
 
@@ -84,7 +84,7 @@ internal sealed class PluginTable(Lock gate)
     /// <param name="serviceType">The service type.</param>
     /// <returns>The plug-ins.</returns>
     public IEnumerable<LoadedPlugin> Owners(Type serviceType)
-        => (gate.IsHeldByCurrentThread ? Resolvable() : _resolvable).Where(p => p.Registers(serviceType));
+        => (gateLock.IsHeldByCurrentThread ? Resolvable() : _resolvable).Where(p => p.Registers(serviceType));
 
     /// <summary>
     /// Resolves the implementations of a service type that the plug-ins registered themselves. A
@@ -122,11 +122,11 @@ internal sealed class PluginTable(Lock gate)
             return;
         }
 
-        foreach (var plugin in _loadOrder)
+        foreach (var loadedPlugin in _loadOrder)
         {
-            if (plugin.Dependencies.Any(d => PluginKeyFormat.Comparer.Equals(d.Key, key)))
+            if (loadedPlugin.Dependencies.Any(d => PluginKeyFormat.Comparer.Equals(d.Key, key)))
             {
-                Collect(plugin.Key, order);
+                Collect(loadedPlugin.Key, order);
             }
         }
 
@@ -139,14 +139,14 @@ internal sealed class PluginTable(Lock gate)
     /// <exception cref="PluginException">A folder now contains a plug-in with a different id.</exception>
     public void CheckSameIds(IReadOnlyList<string> keys, IReadOnlyList<PluginDescriptor> fresh)
     {
-        foreach (var (key, replacement) in keys.Zip(fresh))
+        foreach (var (key, replacementPluginDescriptor) in keys.Zip(fresh))
         {
-            var current = _byKey[key].Descriptor;
-            if (current.Id != replacement.Id)
+            var currentPluginDescriptor = _byKey[key].Descriptor;
+            if (currentPluginDescriptor.Id != replacementPluginDescriptor.Id)
             {
                 throw new PluginException(
-                    $"The folder '{replacement.Directory}' now contains a different plug-in (id {replacement.Id} instead of " +
-                    $"{current.Id}). Unload '{key}' and load the new plug-in instead.");
+                    $"The folder '{replacementPluginDescriptor.Directory}' now contains a different plug-in (id {replacementPluginDescriptor.Id} instead of " +
+                    $"{currentPluginDescriptor.Id}). Unload '{key}' and load the new plug-in instead.");
             }
         }
     }

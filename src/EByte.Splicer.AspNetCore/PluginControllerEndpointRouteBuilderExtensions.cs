@@ -26,10 +26,10 @@ public static class PluginControllerEndpointRouteBuilderExtensions
     public static IEndpointConventionBuilder MapPluginControllers(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var manager = endpoints.ServiceProvider.GetService<PluginControllerManager>()
+        var pluginControllerManager = endpoints.ServiceProvider.GetService<PluginControllerManager>()
             ?? throw new InvalidOperationException("Call services.AddPluginControllers() before MapPluginControllers().");
 
-        manager.Attach(endpoints);
-        return manager.Conventions;
+        pluginControllerManager.Attach(endpoints);
+        return pluginControllerManager.Conventions;
     }
 }

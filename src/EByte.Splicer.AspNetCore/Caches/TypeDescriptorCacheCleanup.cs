@@ -22,22 +22,22 @@ internal static class TypeDescriptorCacheCleanup
     /// <summary>Removes the entries for plug-in types.</summary>
     public static void RemovePluginTypes()
     {
-        foreach (var field in typeof(TypeDescriptor).GetFields(StaticFields))
+        foreach (var fieldInfo in typeof(TypeDescriptor).GetFields(StaticFields))
         {
-            if (field.GetValue(null) is not IDictionary table)
+            if (fieldInfo.GetValue(null) is not IDictionary tableDictionary)
             {
                 continue;
             }
 
-            if (TypeKeyedCaches.IsKeyedByType(field.FieldType))
+            if (TypeKeyedCaches.IsKeyedByType(fieldInfo.FieldType))
             {
-                TypeKeyedCaches.RemoveCollectibleKeys(table);
+                TypeKeyedCaches.RemoveCollectibleKeys(tableDictionary);
                 continue;
             }
 
             // The provider table: each value is a chain of nodes, each with a provider whose type
             // data cache is keyed by type.
-            foreach (var node in Snapshot(table))
+            foreach (var node in Snapshot(tableDictionary))
             {
                 CleanNodeChain(node);
             }
@@ -70,9 +70,9 @@ internal static class TypeDescriptorCacheCleanup
     /// </summary>
     private static bool DropsCollectibleTypesItself()
     {
-        var provider = typeof(TypeDescriptor).Assembly.GetType("System.ComponentModel.ReflectTypeDescriptionProvider");
+        var providerType = typeof(TypeDescriptor).Assembly.GetType("System.ComponentModel.ReflectTypeDescriptionProvider");
         var ownTables = typeof(TypeDescriptor).GetFields(StaticFields).Where(f => TypeKeyedCaches.IsKeyedByType(f.FieldType)).ToList();
-        var providerTables = provider?.GetFields(InstanceFields).Where(f => TypeKeyedCaches.IsKeyedByType(f.FieldType)).ToList() ?? [];
+        var providerTables = providerType?.GetFields(InstanceFields).Where(f => TypeKeyedCaches.IsKeyedByType(f.FieldType)).ToList() ?? [];
         return ownTables.Count > 0
                && providerTables.Count > 0
                && ownTables.Concat(providerTables).All(f => f.FieldType.Name.StartsWith("CollectibleKey", StringComparison.Ordinal));
@@ -83,13 +83,13 @@ internal static class TypeDescriptorCacheCleanup
     /// <see cref="TypeDescriptor"/> changes under its own lock, so a concurrent change can break the
     /// enumeration; it is then retried.
     /// </summary>
-    private static List<object?> Snapshot(IDictionary table)
+    private static List<object?> Snapshot(IDictionary tableDictionary)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return table.Values.Cast<object?>().ToList();
+                return tableDictionary.Values.Cast<object?>().ToList();
             }
             catch (InvalidOperationException) when (attempt < 5)
             {

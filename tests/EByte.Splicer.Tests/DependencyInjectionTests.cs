@@ -10,33 +10,33 @@ public sealed class DependencyInjectionTests
     [Fact]
     public void Host_services_are_injected_into_plugins()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create(phrase: "Hi");
-        host.LoadAll(sandbox.Root);
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create(phrase: "Hi");
+        pluginHost.LoadAll(pluginSandbox.Root);
 
-        Assert.Equal("HI, WORLD!", TestHost.Shout(host, "World"));
+        Assert.Equal("HI, WORLD!", TestHost.Shout(pluginHost, "World"));
     }
 
     /// <summary>Open generic host services such as ILogger&lt;T&gt; work and do not block unloading.</summary>
     [Fact]
     public void Host_logger_is_injected_and_plugin_still_unloads()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
-        TestHost.Shout(host, "x"); // GreeterService gets an ILogger<GreeterService>
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        TestHost.Shout(pluginHost, "x"); // GreeterService gets an ILogger<GreeterService>
 
-        Assert.True(host.Unload("Greeter").WaitForCollection(TestHost.CollectionTimeout));
+        Assert.True(pluginHost.Unload("Greeter").WaitForCollection(TestHost.CollectionTimeout));
     }
 
     /// <summary>A missing host service is reported when the plug-in loads, not when it is first used.</summary>
     [Fact]
     public void Loading_fails_when_a_host_service_is_missing()
     {
-        using var sandbox = new PluginSandbox("Greeter");
-        using var host = new PluginHost();
+        using var pluginSandbox = new PluginSandbox("Greeter");
+        using var pluginHost = new PluginHost();
 
-        var ex = Assert.Throws<PluginException>(() => host.Load(sandbox["Greeter"]));
+        var ex = Assert.Throws<PluginException>(() => pluginHost.Load(pluginSandbox["Greeter"]));
         Assert.Contains("IGreetingPhrase", ex.Message, StringComparison.Ordinal);
     }
 
@@ -44,13 +44,13 @@ public sealed class DependencyInjectionTests
     [Fact]
     public void Plugin_container_is_disposed_on_unload()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
-        TestHost.Shout(host, "x");
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        TestHost.Shout(pluginHost, "x");
         var before = HostEvents.DisposedServices;
 
-        host.Unload("Greeter");
+        pluginHost.Unload("Greeter");
 
         Assert.Equal(before + 1, HostEvents.DisposedServices);
     }
@@ -59,13 +59,13 @@ public sealed class DependencyInjectionTests
     [Fact]
     public void Unloading_a_dependent_does_not_dispose_the_dependencys_services()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
-        TestHost.Shout(host, "x");
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        TestHost.Shout(pluginHost, "x");
         var before = HostEvents.DisposedServices;
 
-        host.Unload("Shouter");
+        pluginHost.Unload("Shouter");
 
         Assert.Equal(before, HostEvents.DisposedServices);
     }

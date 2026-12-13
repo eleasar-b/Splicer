@@ -6,14 +6,14 @@ namespace EByte.Splicer.Loading;
 internal static class PluginActivator
 {
     /// <summary>Creates the entry point of a plug-in, or a stand-in for a contract package.</summary>
-    /// <param name="descriptor">The plug-in.</param>
-    /// <param name="context">The plug-in's load context.</param>
+    /// <param name="pluginDescriptor">The plug-in.</param>
+    /// <param name="pluginLoadContext">The plug-in's load context.</param>
     /// <returns>The new plug-in instance.</returns>
     /// <exception cref="PluginException">There is no or more than one implementation.</exception>
-    public static IPlugin Create(PluginDescriptor descriptor, PluginLoadContext context)
-        => descriptor.IsContractPackage
+    public static IPlugin Create(PluginDescriptor pluginDescriptor, PluginLoadContext pluginLoadContext)
+        => pluginDescriptor.IsContractPackage
             ? new ContractPackage()
-            : CreateEntryPoint(context.LoadMainAssembly());
+            : CreateEntryPoint(pluginLoadContext.LoadMainAssembly());
 
     /// <summary>Creates the single public <see cref="IPlugin"/> implementation of an assembly.</summary>
     /// <param name="assembly">The plug-in's main assembly.</param>

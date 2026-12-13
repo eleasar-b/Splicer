@@ -8,7 +8,7 @@ namespace EByte.Splicer.AspNetCore.Controllers;
 /// </summary>
 internal sealed class PluginEndpointConventions : IEndpointConventionBuilder
 {
-    private readonly Lock _gate = new();
+    private readonly Lock _gateLock = new();
     private readonly List<Action<EndpointBuilder>> _conventions = [];
     private readonly List<Action<EndpointBuilder>> _finallyConventions = [];
 
@@ -16,7 +16,7 @@ internal sealed class PluginEndpointConventions : IEndpointConventionBuilder
     public void Add(Action<EndpointBuilder> convention)
     {
         ArgumentNullException.ThrowIfNull(convention);
-        lock (_gate)
+        lock (_gateLock)
         {
             _conventions.Add(convention);
         }
@@ -26,19 +26,19 @@ internal sealed class PluginEndpointConventions : IEndpointConventionBuilder
     public void Finally(Action<EndpointBuilder> finallyConvention)
     {
         ArgumentNullException.ThrowIfNull(finallyConvention);
-        lock (_gate)
+        lock (_gateLock)
         {
             _finallyConventions.Add(finallyConvention);
         }
     }
 
     /// <summary>Applies the ordinary conventions to one endpoint, of a plug-in controller.</summary>
-    /// <param name="builder">The endpoint's builder.</param>
-    public void Apply(EndpointBuilder builder)
+    /// <param name="endpointBuilder">The endpoint's builder.</param>
+    public void Apply(EndpointBuilder endpointBuilder)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            _conventions.ForEach(c => c(builder));
+            _conventions.ForEach(c => c(endpointBuilder));
         }
     }
 
@@ -46,12 +46,12 @@ internal sealed class PluginEndpointConventions : IEndpointConventionBuilder
     /// Applies the "finally" conventions to one endpoint, of a plug-in controller. Runs as a finally
     /// convention of MVC's endpoints, after all ordinary conventions.
     /// </summary>
-    /// <param name="builder">The endpoint's builder.</param>
-    public void ApplyFinally(EndpointBuilder builder)
+    /// <param name="endpointBuilder">The endpoint's builder.</param>
+    public void ApplyFinally(EndpointBuilder endpointBuilder)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            _finallyConventions.ForEach(c => c(builder));
+            _finallyConventions.ForEach(c => c(endpointBuilder));
         }
     }
 }

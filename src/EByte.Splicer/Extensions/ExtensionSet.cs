@@ -7,11 +7,11 @@ namespace EByte.Splicer.Extensions;
 /// when the plug-in is unloaded, which removes all handlers the plug-in forgot to remove.
 /// </summary>
 /// <typeparam name="T">The extension point.</typeparam>
-/// <param name="registry">The host's registry.</param>
-internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<T>, IExtensionSubscriber, IDisposable
+/// <param name="extensionRegistry">The host's registry.</param>
+internal sealed class ExtensionSet<T>(ExtensionRegistry extensionRegistry) : IExtensions<T>, IExtensionSubscriber, IDisposable
     where T : class
 {
-    private readonly Lock _gate = new();
+    private readonly Lock _gateLock = new();
     private EventHandler<ExtensionsChangedEventArgs>? _changed;
     private bool _disposed;
 
@@ -20,7 +20,7 @@ internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<
     {
         add
         {
-            lock (_gate)
+            lock (_gateLock)
             {
                 if (_disposed || value is null)
                 {
@@ -31,14 +31,14 @@ internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<
                 _changed += value;
                 if (first)
                 {
-                    registry.Subscribe(this);
+                    extensionRegistry.Subscribe(this);
                 }
             }
         }
 
         remove
         {
-            lock (_gate)
+            lock (_gateLock)
             {
                 if (_changed is null)
                 {
@@ -48,7 +48,7 @@ internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<
                 _changed -= value;
                 if (_changed is null)
                 {
-                    registry.Unsubscribe(this);
+                    extensionRegistry.Unsubscribe(this);
                 }
             }
         }
@@ -59,13 +59,13 @@ internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<
 
     /// <inheritdoc />
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public IReadOnlyList<T> GetAll() => registry.GetAll<T>();
+    public IReadOnlyList<T> GetAll() => extensionRegistry.GetAll<T>();
 
     /// <inheritdoc />
-    public void Notify(ExtensionsChangedEventArgs args, List<Exception> errors)
+    public void Notify(ExtensionsChangedEventArgs extensionsChangedEventArgs, List<Exception> errors)
     {
         EventHandler<ExtensionsChangedEventArgs>? handlers;
-        lock (_gate)
+        lock (_gateLock)
         {
             handlers = _changed;
         }
@@ -74,7 +74,7 @@ internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<
         {
             try
             {
-                ((EventHandler<ExtensionsChangedEventArgs>)handler)(this, args);
+                ((EventHandler<ExtensionsChangedEventArgs>)handler)(this, extensionsChangedEventArgs);
             }
             catch (Exception ex)
             {
@@ -86,11 +86,11 @@ internal sealed class ExtensionSet<T>(ExtensionRegistry registry) : IExtensions<
     /// <summary>Removes all handlers and stops notifications.</summary>
     public void Dispose()
     {
-        lock (_gate)
+        lock (_gateLock)
         {
             _disposed = true;
             _changed = null;
-            registry.Unsubscribe(this);
+            extensionRegistry.Unsubscribe(this);
         }
     }
 }

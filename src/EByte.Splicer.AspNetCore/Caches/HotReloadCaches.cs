@@ -21,12 +21,12 @@ internal static class HotReloadCaches
     /// caches when <see cref="Clear"/> runs. MVC registers it only while hot reload is enabled
     /// (<c>dotnet watch</c>), so it usually does not exist.
     /// </summary>
-    /// <param name="hostServices">The application's service provider.</param>
+    /// <param name="hostServiceProvider">The application's service provider.</param>
     /// <returns>The service, to be disposed with the application, or null if MVC has none.</returns>
-    public static IDisposable? CreateMvcHotReloadService(IServiceProvider hostServices)
+    public static IDisposable? CreateMvcHotReloadService(IServiceProvider hostServiceProvider)
     {
         var type = FindMvcHotReloadService();
-        return type is null ? null : ActivatorUtilities.CreateInstance(hostServices, type) as IDisposable;
+        return type is null ? null : ActivatorUtilities.CreateInstance(hostServiceProvider, type) as IDisposable;
     }
 
     /// <summary>Finds MVC's hot reload service type.</summary>
@@ -48,18 +48,18 @@ internal static class HotReloadCaches
     /// <param name="onError">Receives the handler type and the exception of each failed handler.</param>
     public static void Clear(Action<string, Exception> onError)
     {
-        var runtime = typeof(object).Assembly;
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsCollectible && !a.IsDynamic && a != runtime))
+        var runtimeAssembly = typeof(object).Assembly;
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsCollectible && !a.IsDynamic && a != runtimeAssembly))
         {
-            foreach (var attribute in assembly.GetCustomAttributes<MetadataUpdateHandlerAttribute>())
+            foreach (var metadataUpdateHandlerAttribute in assembly.GetCustomAttributes<MetadataUpdateHandlerAttribute>())
             {
                 try
                 {
-                    attribute.HandlerType.GetMethod("ClearCache", StaticMembers, [typeof(Type[])])?.Invoke(null, [null]);
+                    metadataUpdateHandlerAttribute.HandlerType.GetMethod("ClearCache", StaticMembers, [typeof(Type[])])?.Invoke(null, [null]);
                 }
                 catch (Exception ex)
                 {
-                    onError(attribute.HandlerType.FullName ?? attribute.HandlerType.Name, ex);
+                    onError(metadataUpdateHandlerAttribute.HandlerType.FullName ?? metadataUpdateHandlerAttribute.HandlerType.Name, ex);
                 }
             }
         }

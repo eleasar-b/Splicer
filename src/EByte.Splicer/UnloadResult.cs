@@ -78,7 +78,7 @@ public sealed class UnloadResult
             .ToList();
     }
 
-    internal void Add(string key, WeakReference context) => _contexts.Add((key, context));
+    internal void Add(string key, WeakReference contextWeakReference) => _contexts.Add((key, contextWeakReference));
 
-    internal void AddStopError(string key, Exception error) => _stopErrors.Add(PluginError.From(key, error));
+    internal void AddStopError(string key, Exception exception) => _stopErrors.Add(PluginError.From(key, exception));
 }

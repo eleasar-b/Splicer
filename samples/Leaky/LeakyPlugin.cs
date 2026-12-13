@@ -17,7 +17,7 @@ public sealed class LeakyPlugin : IPlugin
     }
 
     /// <inheritdoc />
-    public void OnStarted(IServiceProvider services) => HostEvents.Tick += OnTick;
+    public void OnStarted(IServiceProvider serviceProvider) => HostEvents.Tick += OnTick;
 
     /// <inheritdoc />
     public void OnStopping()

@@ -12,16 +12,16 @@ internal sealed partial class PluginCacheCleanup : IDisposable
     private readonly ILogger _logger;
     private readonly IDisposable? _mvcHotReload;
     private readonly MvcCaches _mvcCaches;
-    private readonly CancellationTokenSource _stopping = new();
+    private readonly CancellationTokenSource _stoppingCancellationTokenSource = new();
 
     /// <summary>Initializes a new instance.</summary>
-    /// <param name="hostServices">The application's service provider.</param>
+    /// <param name="hostServiceProvider">The application's service provider.</param>
     /// <param name="logger">Receives failed steps and drain timeouts.</param>
-    public PluginCacheCleanup(IServiceProvider hostServices, ILogger logger)
+    public PluginCacheCleanup(IServiceProvider hostServiceProvider, ILogger logger)
     {
         _logger = logger;
-        _mvcHotReload = HotReloadCaches.CreateMvcHotReloadService(hostServices);
-        _mvcCaches = new MvcCaches(hostServices);
+        _mvcHotReload = HotReloadCaches.CreateMvcHotReloadService(hostServiceProvider);
+        _mvcCaches = new MvcCaches(hostServiceProvider);
     }
 
     /// <summary>Logs a warning if this ASP.NET Core version lacks caches that Splicer cleans up.</summary>
@@ -36,17 +36,17 @@ internal sealed partial class PluginCacheCleanup : IDisposable
 
     /// <summary>Cleans the caches after a plug-in's controllers were removed and its requests drained.</summary>
     /// <param name="pluginKey">The plug-in key, for the log.</param>
-    /// <param name="inFlight">The plug-in's requests.</param>
+    /// <param name="inFlightRequests">The plug-in's requests.</param>
     /// <param name="drained">False if requests were still running when the drain timed out.</param>
     /// <param name="timeout">The drain timeout, for the log.</param>
-    public void AfterUnload(string pluginKey, InFlightRequests inFlight, bool drained, TimeSpan timeout)
+    public void AfterUnload(string pluginKey, InFlightRequests inFlightRequests, bool drained, TimeSpan timeout)
     {
         RemovePluginTypes();
         if (!drained)
         {
             // The requests that are still running fill the caches again; clean up once they are done.
-            LogDrainTimeout(_logger, pluginKey, inFlight.Count, timeout);
-            _ = CleanUpAfterRequestsAsync(inFlight);
+            LogDrainTimeout(_logger, pluginKey, inFlightRequests.Count, timeout);
+            _ = CleanUpAfterRequestsAsync(inFlightRequests);
         }
     }
 
@@ -58,16 +58,16 @@ internal sealed partial class PluginCacheCleanup : IDisposable
     /// <summary>Stops waiting for running requests.</summary>
     public void Dispose()
     {
-        _stopping.Cancel();
-        _stopping.Dispose();
+        _stoppingCancellationTokenSource.Cancel();
+        _stoppingCancellationTokenSource.Dispose();
         _mvcHotReload?.Dispose();
     }
 
-    private async Task CleanUpAfterRequestsAsync(InFlightRequests inFlight)
+    private async Task CleanUpAfterRequestsAsync(InFlightRequests inFlightRequests)
     {
         try
         {
-            await inFlight.Drained.WaitAsync(_stopping.Token).ConfigureAwait(false);
+            await inFlightRequests.Drained.WaitAsync(_stoppingCancellationTokenSource.Token).ConfigureAwait(false);
             RemovePluginTypes();
         }
         catch (OperationCanceledException)

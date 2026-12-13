@@ -28,19 +28,19 @@ public static class PluginControllerServiceCollectionExtensions
     public static IServiceCollection AddPluginControllers(this IServiceCollection services, Action<PluginControllerOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-        var splicer = services.LastOrDefault(d => d.ServiceType == typeof(SplicerOptions))?.ImplementationInstance as SplicerOptions
+        var splicerOptions = services.LastOrDefault(d => d.ServiceType == typeof(SplicerOptions))?.ImplementationInstance as SplicerOptions
             ?? throw new InvalidOperationException("Call AddSplicer before AddPluginControllers.");
 
         // ILogger<T> of plug-in types must be built in the plug-in's container, not cached in the host's.
-        splicer.ExposeHostService<ILoggerFactory>().ExposeHostService(typeof(ILogger<>));
+        splicerOptions.ExposeHostService<ILoggerFactory>().ExposeHostService(typeof(ILogger<>));
 
         if (!services.Any(d => d.ServiceType == typeof(ApplicationPartManager)))
         {
             services.AddControllers();
         }
 
-        var options = new PluginControllerOptions();
-        configure?.Invoke(options);
+        var pluginControllerOptions = new PluginControllerOptions();
+        configure?.Invoke(pluginControllerOptions);
         services.TryAddSingleton<PluginActionDescriptorChangeProvider>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActionDescriptorChangeProvider, PluginActionDescriptorChangeProvider>(
             sp => sp.GetRequiredService<PluginActionDescriptorChangeProvider>()));
@@ -49,13 +49,13 @@ public static class PluginControllerServiceCollectionExtensions
             sp,
             sp.GetRequiredService<ApplicationPartManager>(),
             sp.GetRequiredService<PluginActionDescriptorChangeProvider>(),
-            options,
+            pluginControllerOptions,
             sp.GetService<ILoggerFactory>()?.CreateLogger("Splicer.AspNetCore") ?? NullLogger.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, PluginHostShutdown>());
 
         // The manager is looked up when MVC applies the convention, not while MvcOptions is built.
         services.AddOptions<MvcOptions>().Configure<IServiceProvider>((mvc, sp) => mvc.Conventions.Add(
-            new PluginRoutePrefixConvention(options.RoutePrefix, a => sp.GetRequiredService<PluginControllerManager>().FindKey(a))));
+            new PluginRoutePrefixConvention(pluginControllerOptions.RoutePrefix, a => sp.GetRequiredService<PluginControllerManager>().FindKey(a))));
         return services;
     }
 }

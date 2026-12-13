@@ -26,51 +26,51 @@ internal sealed class PluginRoutePrefixConvention(string template, Func<Assembly
         => template.Replace(Placeholder, key.ToLowerInvariant(), StringComparison.Ordinal);
 
     /// <inheritdoc />
-    public void Apply(ApplicationModel application)
+    public void Apply(ApplicationModel applicationModel)
     {
-        foreach (var controller in application.Controllers)
+        foreach (var controllerModel in applicationModel.Controllers)
         {
-            if (findKey(controller.ControllerType.Assembly) is not { } key)
+            if (findKey(controllerModel.ControllerType.Assembly) is not { } key)
             {
                 continue;
             }
 
-            var prefix = new AttributeRouteModel(new RouteAttribute(Prefix(template, key)));
-            if (controller.Selectors.All(s => s.AttributeRouteModel is null))
+            var prefixAttributeRouteModel = new AttributeRouteModel(new RouteAttribute(Prefix(template, key)));
+            if (controllerModel.Selectors.All(s => s.AttributeRouteModel is null))
             {
-                if (controller.Selectors.Count == 0)
+                if (controllerModel.Selectors.Count == 0)
                 {
-                    controller.Selectors.Add(new SelectorModel());
+                    controllerModel.Selectors.Add(new SelectorModel());
                 }
 
-                foreach (var selector in controller.Selectors)
+                foreach (var selectorModel in controllerModel.Selectors)
                 {
-                    selector.AttributeRouteModel = new AttributeRouteModel(prefix);
+                    selectorModel.AttributeRouteModel = new AttributeRouteModel(prefixAttributeRouteModel);
                 }
             }
             else
             {
-                Below(prefix, controller.Selectors.Where(s => s.AttributeRouteModel is not null), keepAbsolute: false);
+                Below(prefixAttributeRouteModel, controllerModel.Selectors.Where(s => s.AttributeRouteModel is not null), keepAbsolute: false);
             }
 
             // An absolute action route skips the controller's route, so it must stay absolute.
-            Below(prefix, controller.Actions.SelectMany(a => a.Selectors).Where(s => s.AttributeRouteModel?.IsAbsoluteTemplate == true), keepAbsolute: true);
+            Below(prefixAttributeRouteModel, controllerModel.Actions.SelectMany(a => a.Selectors).Where(s => s.AttributeRouteModel?.IsAbsoluteTemplate == true), keepAbsolute: true);
         }
     }
 
-    private static void Below(AttributeRouteModel prefix, IEnumerable<SelectorModel> selectors, bool keepAbsolute)
+    private static void Below(AttributeRouteModel prefixAttributeRouteModel, IEnumerable<SelectorModel> selectors, bool keepAbsolute)
     {
-        foreach (var selector in selectors)
+        foreach (var selectorModel in selectors)
         {
-            var route = selector.AttributeRouteModel!;
-            var relative = new AttributeRouteModel(route) { Template = route.Template?.TrimStart('~', '/') };
-            var combined = AttributeRouteModel.CombineAttributeRouteModel(prefix, relative)!;
+            var attributeRouteModel = selectorModel.AttributeRouteModel!;
+            var relativeAttributeRouteModel = new AttributeRouteModel(attributeRouteModel) { Template = attributeRouteModel.Template?.TrimStart('~', '/') };
+            var combinedAttributeRouteModel = AttributeRouteModel.CombineAttributeRouteModel(prefixAttributeRouteModel, relativeAttributeRouteModel)!;
             if (keepAbsolute)
             {
-                combined.Template = "/" + combined.Template;
+                combinedAttributeRouteModel.Template = "/" + combinedAttributeRouteModel.Template;
             }
 
-            selector.AttributeRouteModel = combined;
+            selectorModel.AttributeRouteModel = combinedAttributeRouteModel;
         }
     }
 }

@@ -7,8 +7,8 @@ namespace EByte.Splicer.AspNetCore.Controllers;
 /// singletons. Otherwise a singleton that a plug-in still uses in <see cref="IPlugin.OnStopping"/>,
 /// such as the logger factory, may already be disposed.
 /// </summary>
-/// <param name="host">The plug-in host.</param>
-internal sealed class PluginHostShutdown(PluginHost host) : IHostedService
+/// <param name="pluginHost">The plug-in host.</param>
+internal sealed class PluginHostShutdown(PluginHost pluginHost) : IHostedService
 {
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -16,7 +16,7 @@ internal sealed class PluginHostShutdown(PluginHost host) : IHostedService
     /// <inheritdoc />
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        host.Dispose();
+        pluginHost.Dispose();
         return Task.CompletedTask;
     }
 }

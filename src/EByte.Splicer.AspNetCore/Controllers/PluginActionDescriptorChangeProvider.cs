@@ -6,37 +6,37 @@ namespace EByte.Splicer.AspNetCore.Controllers;
 /// <summary>Tells MVC to rebuild its actions after a plug-in's controllers were added or removed.</summary>
 internal sealed class PluginActionDescriptorChangeProvider : IActionDescriptorChangeProvider, IDisposable
 {
-    private readonly Lock _gate = new();
-    private CancellationTokenSource _changed = new();
+    private readonly Lock _gateLock = new();
+    private CancellationTokenSource _changedCancellationTokenSource = new();
 
     /// <inheritdoc />
     public IChangeToken GetChangeToken()
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            return new CancellationChangeToken(_changed.Token);
+            return new CancellationChangeToken(_changedCancellationTokenSource.Token);
         }
     }
 
     /// <summary>Signals the change. MVC rebuilds its actions and endpoints right away.</summary>
     public void NotifyChanged()
     {
-        CancellationTokenSource changed;
-        lock (_gate)
+        CancellationTokenSource changedCancellationTokenSource;
+        lock (_gateLock)
         {
-            changed = _changed;
-            _changed = new CancellationTokenSource();
+            changedCancellationTokenSource = _changedCancellationTokenSource;
+            _changedCancellationTokenSource = new CancellationTokenSource();
         }
 
-        changed.Cancel();
+        changedCancellationTokenSource.Cancel();
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            _changed.Dispose();
+            _changedCancellationTokenSource.Dispose();
         }
     }
 }

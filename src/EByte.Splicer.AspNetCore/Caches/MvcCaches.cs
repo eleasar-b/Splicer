@@ -14,8 +14,8 @@ namespace EByte.Splicer.AspNetCore.Caches;
 /// completely and rebuilt on demand. If a future MVC version renames a field, this does nothing for
 /// it; <see cref="MissingTargets"/> reports that, and the integration tests show the leak.
 /// </remarks>
-/// <param name="hostServices">The application's service provider.</param>
-internal sealed class MvcCaches(IServiceProvider hostServices)
+/// <param name="hostServiceProvider">The application's service provider.</param>
+internal sealed class MvcCaches(IServiceProvider hostServiceProvider)
 {
     private const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
@@ -31,16 +31,16 @@ internal sealed class MvcCaches(IServiceProvider hostServices)
     {
         foreach (var (serviceType, paths) in s_caches)
         {
-            if (hostServices.GetService(serviceType) is not { } service)
+            if (hostServiceProvider.GetService(serviceType) is not { } service)
             {
                 continue;
             }
 
             foreach (var path in paths)
             {
-                if (Follow(service, path) is IDictionary cache)
+                if (Follow(service, path) is IDictionary cacheDictionary)
                 {
-                    cache.Clear();
+                    cacheDictionary.Clear();
                 }
             }
         }
@@ -51,7 +51,7 @@ internal sealed class MvcCaches(IServiceProvider hostServices)
     public IEnumerable<string> MissingTargets()
         => s_caches
             .SelectMany(c => c.Paths.Select(path => (c.Service, Path: path)))
-            .Where(c => hostServices.GetService(c.Service) is not { } service || Follow(service, c.Path) is not IDictionary)
+            .Where(c => hostServiceProvider.GetService(c.Service) is not { } service || Follow(service, c.Path) is not IDictionary)
             .Select(c => $"{c.Service.Name}.{c.Path}");
 
     /// <summary>Follows a dotted path of private fields, e.g. <c>_validatorCache._cacheEntries</c>.</summary>
@@ -71,9 +71,9 @@ internal sealed class MvcCaches(IServiceProvider hostServices)
     {
         for (; type is not null; type = type.BaseType)
         {
-            if (type.GetField(name, InstanceFields | BindingFlags.DeclaredOnly) is { } field)
+            if (type.GetField(name, InstanceFields | BindingFlags.DeclaredOnly) is { } fieldInfo)
             {
-                return field;
+                return fieldInfo;
             }
         }
 

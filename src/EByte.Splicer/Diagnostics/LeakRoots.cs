@@ -35,43 +35,43 @@ internal static class LeakRoots
     public static IEnumerable<GraphRoot> Framework()
     {
         yield return new GraphRoot("AssemblyLoadContext.Default", LeakKind.StaticField, AssemblyLoadContext.Default);
-        foreach (var (type, kind) in s_frameworkTypes)
+        foreach (var (type, leakKind) in s_frameworkTypes)
         {
             if (type is null)
             {
                 continue;
             }
 
-            foreach (var root in Statics(type, kind, pluginKey: null))
+            foreach (var graphRoot in Statics(type, leakKind, pluginKey: null))
             {
-                yield return root;
+                yield return graphRoot;
             }
         }
     }
 
     /// <summary>Gets the objects and static fields of a plug-in that is still loaded.</summary>
-    /// <param name="plugin">The live plug-in.</param>
+    /// <param name="loadedPlugin">The live plug-in.</param>
     /// <returns>The roots.</returns>
-    public static IEnumerable<GraphRoot> LivePlugin(LoadedPlugin plugin)
+    public static IEnumerable<GraphRoot> LivePlugin(LoadedPlugin loadedPlugin)
     {
-        yield return new GraphRoot($"plug-in '{plugin.Key}'", LeakKind.OtherPlugin, plugin.Instance, PluginKey: plugin.Key);
-        yield return new GraphRoot($"services of plug-in '{plugin.Key}'", LeakKind.OtherPlugin, plugin.Services, PluginKey: plugin.Key);
-        foreach (var root in plugin.Context.Assemblies.SelectMany(LoadableTypes).SelectMany(t => Statics(t, LeakKind.OtherPlugin, plugin.Key)))
+        yield return new GraphRoot($"plug-in '{loadedPlugin.Key}'", LeakKind.OtherPlugin, loadedPlugin.Instance, PluginKey: loadedPlugin.Key);
+        yield return new GraphRoot($"services of plug-in '{loadedPlugin.Key}'", LeakKind.OtherPlugin, loadedPlugin.Services, PluginKey: loadedPlugin.Key);
+        foreach (var graphRoot in loadedPlugin.Context.Assemblies.SelectMany(LoadableTypes).SelectMany(t => Statics(t, LeakKind.OtherPlugin, loadedPlugin.Key)))
         {
-            yield return root;
+            yield return graphRoot;
         }
     }
 
-    private static IEnumerable<GraphRoot> Statics(Type type, LeakKind kind, string? pluginKey)
+    private static IEnumerable<GraphRoot> Statics(Type type, LeakKind leakKind, string? pluginKey)
     {
         if (type.ContainsGenericParameters)
         {
             yield break;
         }
 
-        foreach (var field in type.GetFields(StaticFields))
+        foreach (var fieldInfo in type.GetFields(StaticFields))
         {
-            if (field.IsLiteral || field.FieldType.IsPointer || field.FieldType.IsFunctionPointer || field.FieldType.IsPrimitive)
+            if (fieldInfo.IsLiteral || fieldInfo.FieldType.IsPointer || fieldInfo.FieldType.IsFunctionPointer || fieldInfo.FieldType.IsPrimitive)
             {
                 continue;
             }
@@ -79,7 +79,7 @@ internal static class LeakRoots
             object? value;
             try
             {
-                value = field.GetValue(null);
+                value = fieldInfo.GetValue(null);
             }
             catch (Exception ex) when (ex is NotSupportedException or FieldAccessException or TypeInitializationException or TargetInvocationException)
             {
@@ -88,7 +88,7 @@ internal static class LeakRoots
 
             if (value is not null)
             {
-                yield return new GraphRoot($"static field {type.FullName}.{field.Name}", kind, value, type, field.Name, pluginKey);
+                yield return new GraphRoot($"static field {type.FullName}.{fieldInfo.Name}", leakKind, value, type, fieldInfo.Name, pluginKey);
             }
         }
     }

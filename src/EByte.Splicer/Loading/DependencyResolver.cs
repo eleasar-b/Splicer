@@ -38,21 +38,21 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         loaded = loadedList;
 
         var exporters = new Dictionary<string, PluginDescriptor>(StringComparer.OrdinalIgnoreCase);
-        foreach (var plugin in loaded.Concat(candidates))
+        foreach (var pluginDescriptor in loaded.Concat(candidates))
         {
-            AddExports(exporters, plugin);
+            AddExports(exporters, pluginDescriptor);
         }
 
         var dependencies = new Dictionary<string, List<string>>(PluginKeyFormat.Comparer);
-        foreach (var candidate in candidates)
+        foreach (var candidatePluginDescriptor in candidates)
         {
             try
             {
-                dependencies[candidate.Key] = FindDependencies(candidate, exporters);
+                dependencies[candidatePluginDescriptor.Key] = FindDependencies(candidatePluginDescriptor, exporters);
             }
             catch (PluginException ex) when (failures is not null)
             {
-                failures[candidate.Key] = ex.Message;
+                failures[candidatePluginDescriptor.Key] = ex.Message;
             }
         }
 
@@ -74,71 +74,71 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
                 $"Several folders contain a plug-in with the id {sameId.Key}: {string.Join(", ", sameId.Select(d => d.Directory))}.");
         }
 
-        foreach (var candidate in candidates)
+        foreach (var candidatePluginDescriptor in candidates)
         {
-            if (loaded.FirstOrDefault(l => PluginKeyFormat.Comparer.Equals(l.Key, candidate.Key)) is { } sameKeyLoaded)
+            if (loaded.FirstOrDefault(l => PluginKeyFormat.Comparer.Equals(l.Key, candidatePluginDescriptor.Key)) is { } sameKeyLoadedPluginDescriptor)
             {
                 throw new PluginException(
-                    $"The plug-in '{candidate.Key}' in '{candidate.Directory}' cannot be loaded: a plug-in with this key is already loaded from '{sameKeyLoaded.Directory}'.");
+                    $"The plug-in '{candidatePluginDescriptor.Key}' in '{candidatePluginDescriptor.Directory}' cannot be loaded: a plug-in with this key is already loaded from '{sameKeyLoadedPluginDescriptor.Directory}'.");
             }
 
-            if (candidate.Id != Guid.Empty && loaded.FirstOrDefault(l => l.Id == candidate.Id) is { } sameIdLoaded)
+            if (candidatePluginDescriptor.Id != Guid.Empty && loaded.FirstOrDefault(l => l.Id == candidatePluginDescriptor.Id) is { } sameIdLoadedPluginDescriptor)
             {
                 throw new PluginException(
-                    $"The plug-in '{candidate.Key}' in '{candidate.Directory}' cannot be loaded: its id {candidate.Id} is already used by " +
-                    $"'{sameIdLoaded.Key}' from '{sameIdLoaded.Directory}'.");
+                    $"The plug-in '{candidatePluginDescriptor.Key}' in '{candidatePluginDescriptor.Directory}' cannot be loaded: its id {candidatePluginDescriptor.Id} is already used by " +
+                    $"'{sameIdLoadedPluginDescriptor.Key}' from '{sameIdLoadedPluginDescriptor.Directory}'.");
             }
         }
     }
 
-    private static void AddExports(Dictionary<string, PluginDescriptor> exporters, PluginDescriptor plugin)
+    private static void AddExports(Dictionary<string, PluginDescriptor> exporters, PluginDescriptor pluginDescriptor)
     {
-        foreach (var contract in plugin.Exports)
+        foreach (var contractAssemblyIdentity in pluginDescriptor.Exports)
         {
-            if (exporters.TryGetValue(contract.Name, out var other) && !PluginKeyFormat.Comparer.Equals(other.Key, plugin.Key))
+            if (exporters.TryGetValue(contractAssemblyIdentity.Name, out var otherPluginDescriptor) && !PluginKeyFormat.Comparer.Equals(otherPluginDescriptor.Key, pluginDescriptor.Key))
             {
                 throw new PluginException(
-                    $"Both '{other.Key}' and '{plugin.Key}' ship the contract assembly '{contract.Name}'. " +
+                    $"Both '{otherPluginDescriptor.Key}' and '{pluginDescriptor.Key}' ship the contract assembly '{contractAssemblyIdentity.Name}'. " +
                     "Only one plug-in may ship it; consumers reference it with Private=\"false\". " +
                     "If several plug-ins implement it, move it into its own contract package.");
             }
 
-            exporters[contract.Name] = plugin;
+            exporters[contractAssemblyIdentity.Name] = pluginDescriptor;
         }
     }
 
     /// <summary>
-    /// The plug-ins whose contracts <paramref name="plugin"/> references, after checking that the
+    /// The plug-ins whose contracts <paramref name="pluginDescriptor"/> references, after checking that the
     /// provided contract versions are compatible. A referenced assembly that no plug-in exports must
     /// be resolvable by the host, otherwise loading would fail later.
     /// </summary>
-    private List<string> FindDependencies(PluginDescriptor plugin, Dictionary<string, PluginDescriptor> exporters)
+    private List<string> FindDependencies(PluginDescriptor pluginDescriptor, Dictionary<string, PluginDescriptor> exporters)
     {
         var dependencies = new List<string>();
-        foreach (var reference in plugin.References)
+        foreach (var referenceAssemblyIdentity in pluginDescriptor.References)
         {
-            if (exporters.TryGetValue(reference.Name, out var exporter))
+            if (exporters.TryGetValue(referenceAssemblyIdentity.Name, out var exporterPluginDescriptor))
             {
-                if (PluginKeyFormat.Comparer.Equals(exporter.Key, plugin.Key))
+                if (PluginKeyFormat.Comparer.Equals(exporterPluginDescriptor.Key, pluginDescriptor.Key))
                 {
                     continue;
                 }
 
-                CheckVersion(plugin, reference, exporter);
-                if (!dependencies.Contains(exporter.Key, PluginKeyFormat.Comparer))
+                CheckVersion(pluginDescriptor, referenceAssemblyIdentity, exporterPluginDescriptor);
+                if (!dependencies.Contains(exporterPluginDescriptor.Key, PluginKeyFormat.Comparer))
                 {
-                    dependencies.Add(exporter.Key);
+                    dependencies.Add(exporterPluginDescriptor.Key);
                 }
             }
-            else if (!TryGetHostVersion(reference.Name, out var hostVersion))
+            else if (!TryGetHostVersion(referenceAssemblyIdentity.Name, out var hostVersion))
             {
                 throw new PluginException(
-                    $"Plug-in '{plugin.Key}' references '{reference}', but neither a loaded plug-in nor the host provides it.");
+                    $"Plug-in '{pluginDescriptor.Key}' references '{referenceAssemblyIdentity}', but neither a loaded plug-in nor the host provides it.");
             }
-            else if (hostVersion is not null && hostVersion < reference.Version)
+            else if (hostVersion is not null && hostVersion < referenceAssemblyIdentity.Version)
             {
                 throw new PluginException(
-                    $"Plug-in '{plugin.Key}' was built against {reference}, but the host provides version {hostVersion}. " +
+                    $"Plug-in '{pluginDescriptor.Key}' was built against {referenceAssemblyIdentity}, but the host provides version {hostVersion}. " +
                     "Update the host or build the plug-in against the host's version.");
             }
         }
@@ -146,13 +146,13 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         return dependencies;
     }
 
-    private static void CheckVersion(PluginDescriptor plugin, AssemblyIdentity reference, PluginDescriptor exporter)
+    private static void CheckVersion(PluginDescriptor pluginDescriptor, AssemblyIdentity referenceAssemblyIdentity, PluginDescriptor exporterPluginDescriptor)
     {
-        var provided = exporter.Exports.First(e => string.Equals(e.Name, reference.Name, StringComparison.OrdinalIgnoreCase));
-        if (!ContractVersionPolicy.IsCompatible(provided.Version, reference.Version))
+        var providedAssemblyIdentity = exporterPluginDescriptor.Exports.First(e => string.Equals(e.Name, referenceAssemblyIdentity.Name, StringComparison.OrdinalIgnoreCase));
+        if (!ContractVersionPolicy.IsCompatible(providedAssemblyIdentity.Version, referenceAssemblyIdentity.Version))
         {
             throw new PluginException(
-                $"Plug-in '{plugin.Key}' was built against {reference}, but '{exporter.Key}' provides {provided}. " +
+                $"Plug-in '{pluginDescriptor.Key}' was built against {referenceAssemblyIdentity}, but '{exporterPluginDescriptor.Key}' provides {providedAssemblyIdentity}. " +
                 "The major versions must match and the provided version must not be lower.");
         }
     }
@@ -164,11 +164,11 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
     private bool TryGetHostVersion(string name, out Version? version)
     {
         version = null;
-        var loaded = AssemblyLoadContext.Default.Assemblies
+        var loadedAssembly = AssemblyLoadContext.Default.Assemblies
             .FirstOrDefault(a => string.Equals(a.GetName().Name, name, StringComparison.OrdinalIgnoreCase));
-        if (loaded is not null)
+        if (loadedAssembly is not null)
         {
-            version = loaded.GetName().Version;
+            version = loadedAssembly.GetName().Version;
             return true;
         }
 
@@ -198,34 +198,34 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         var order = new List<PlannedLoad>();
         var finished = new Dictionary<string, bool>(PluginKeyFormat.Comparer); // false = visiting
 
-        void Visit(PluginDescriptor plugin)
+        void Visit(PluginDescriptor pluginDescriptor)
         {
-            if (finished.TryGetValue(plugin.Key, out var done))
+            if (finished.TryGetValue(pluginDescriptor.Key, out var done))
             {
                 if (!done)
                 {
-                    throw new PluginException($"Circular dependency at '{plugin.Key}'.");
+                    throw new PluginException($"Circular dependency at '{pluginDescriptor.Key}'.");
                 }
 
                 return;
             }
 
-            finished[plugin.Key] = false;
-            foreach (var dependencyId in dependencies[plugin.Key])
+            finished[pluginDescriptor.Key] = false;
+            foreach (var dependencyId in dependencies[pluginDescriptor.Key])
             {
-                if (byKey.TryGetValue(dependencyId, out var dependency))
+                if (byKey.TryGetValue(dependencyId, out var dependencyPluginDescriptor))
                 {
-                    Visit(dependency); // otherwise it is already loaded
+                    Visit(dependencyPluginDescriptor); // otherwise it is already loaded
                 }
             }
 
-            finished[plugin.Key] = true;
-            order.Add(new PlannedLoad(plugin, dependencies[plugin.Key]));
+            finished[pluginDescriptor.Key] = true;
+            order.Add(new PlannedLoad(pluginDescriptor, dependencies[pluginDescriptor.Key]));
         }
 
-        foreach (var candidate in candidates)
+        foreach (var candidatePluginDescriptor in candidates)
         {
-            Visit(candidate);
+            Visit(candidatePluginDescriptor);
         }
 
         return order;

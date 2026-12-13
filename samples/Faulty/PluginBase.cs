@@ -15,7 +15,7 @@ public abstract class PluginBase<TService> : IPlugin
     public virtual void ConfigureServices(IServiceCollection services) => services.AddSingleton<TService>();
 
     /// <inheritdoc />
-    public virtual void OnStarted(IServiceProvider services) => services.GetRequiredService<TService>();
+    public virtual void OnStarted(IServiceProvider serviceProvider) => serviceProvider.GetRequiredService<TService>();
 
     /// <inheritdoc />
     public virtual void OnStopping()

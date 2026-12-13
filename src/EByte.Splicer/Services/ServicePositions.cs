@@ -17,19 +17,19 @@ internal static class ServicePositions
     /// <returns>The matching registrations.</returns>
     public static List<ServiceDescriptor> Matching(IEnumerable<ServiceDescriptor> descriptors, Type serviceType)
     {
-        var definition = serviceType.IsConstructedGenericType ? serviceType.GetGenericTypeDefinition() : null;
+        var definitionType = serviceType.IsConstructedGenericType ? serviceType.GetGenericTypeDefinition() : null;
         return descriptors
             .Where(d => !d.IsKeyedService
-                        && (d.ServiceType == serviceType || (d.ServiceType == definition && Fits(d, serviceType.GenericTypeArguments))))
+                        && (d.ServiceType == serviceType || (d.ServiceType == definitionType && Fits(d, serviceType.GenericTypeArguments))))
             .ToList();
     }
 
     /// <summary>Checks whether an open generic registration can be closed over the type arguments.</summary>
-    private static bool Fits(ServiceDescriptor openGeneric, Type[] arguments)
+    private static bool Fits(ServiceDescriptor openGenericServiceDescriptor, Type[] arguments)
     {
         try
         {
-            openGeneric.ImplementationType?.MakeGenericType(arguments);
+            openGenericServiceDescriptor.ImplementationType?.MakeGenericType(arguments);
             return true;
         }
         catch (ArgumentException)
@@ -39,16 +39,16 @@ internal static class ServicePositions
     }
 
     /// <summary>Resolves all instances of a type, one per matching registration.</summary>
-    /// <param name="provider">The container or scope to resolve from.</param>
+    /// <param name="serviceProvider">The container or scope to resolve from.</param>
     /// <param name="serviceType">A closed service type.</param>
     /// <param name="matching">The result of <see cref="Matching"/> for the container.</param>
     /// <returns>
     /// The instances in the order of <paramref name="matching"/>, or null if their number differs (for
     /// example because an open generic's constraints do not fit), so positions cannot be trusted.
     /// </returns>
-    public static List<object?>? Resolve(IServiceProvider provider, Type serviceType, List<ServiceDescriptor> matching)
+    public static List<object?>? Resolve(IServiceProvider serviceProvider, Type serviceType, List<ServiceDescriptor> matching)
     {
-        var all = provider.GetServices(serviceType).ToList();
+        var all = serviceProvider.GetServices(serviceType).ToList();
         return all.Count == matching.Count ? all : null;
     }
 }

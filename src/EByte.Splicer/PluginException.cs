@@ -25,12 +25,12 @@ public sealed class PluginException : Exception
     /// <summary>Initializes an instance for a load plan that was carried out only in part.</summary>
     /// <param name="message">The error message.</param>
     /// <param name="loaded">The plug-ins that were loaded anyway.</param>
-    /// <param name="unloaded">The old generation that <see cref="PluginHost.Reload"/> unloaded, if any.</param>
-    internal PluginException(string message, IReadOnlyList<PluginDescriptor> loaded, UnloadResult? unloaded)
+    /// <param name="unloadResult">The old generation that <see cref="PluginHost.Reload"/> unloaded, if any.</param>
+    internal PluginException(string message, IReadOnlyList<PluginDescriptor> loaded, UnloadResult? unloadResult)
         : base(message)
     {
         Loaded = loaded;
-        Unloaded = unloaded;
+        Unloaded = unloadResult;
     }
 
     /// <summary>

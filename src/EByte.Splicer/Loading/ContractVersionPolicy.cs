@@ -7,9 +7,9 @@ internal static class ContractVersionPolicy
     /// The major versions must match (a new major version may break the contract), and the provided
     /// version must be at least the referenced one (the plug-in may use members added later).
     /// </summary>
-    /// <param name="provided">The version the exporting plug-in ships.</param>
-    /// <param name="referenced">The version the consuming plug-in was compiled against.</param>
+    /// <param name="providedVersion">The version the exporting plug-in ships.</param>
+    /// <param name="referencedVersion">The version the consuming plug-in was compiled against.</param>
     /// <returns>True if the provided version can be used.</returns>
-    public static bool IsCompatible(Version provided, Version referenced)
-        => provided.Major == referenced.Major && provided >= referenced;
+    public static bool IsCompatible(Version providedVersion, Version referencedVersion)
+        => providedVersion.Major == referencedVersion.Major && providedVersion >= referencedVersion;
 }

@@ -10,14 +10,14 @@ namespace EByte.Splicer.Diagnostics;
 /// because they are stored as handles, not as object references. One walker is used for one
 /// search and dropped afterwards, together with everything it visited.
 /// </summary>
-/// <param name="target">The load context that should have been collected.</param>
+/// <param name="assemblyLoadContext">The load context that should have been collected.</param>
 /// <param name="maxObjects">The maximum number of objects to visit.</param>
 /// <param name="internals">
 /// Splicer's own objects. They are reachable from every plug-in's container, so they are skipped
 /// except under a root of kind <see cref="LeakKind.Splicer"/>; otherwise a reference from one plug-in
 /// would be attributed to whichever plug-in is searched first.
 /// </param>
-internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjects, IReadOnlyList<object> internals)
+internal sealed class ObjectGraphWalker(AssemblyLoadContext assemblyLoadContext, int maxObjects, IReadOnlyList<object> internals)
 {
     private const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
     private const BindingFlags AnyEvent = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -32,15 +32,15 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
     public bool BudgetExceeded { get; private set; }
 
     /// <summary>Searches everything reachable from a root that was not reached from an earlier root.</summary>
-    /// <param name="root">The root.</param>
+    /// <param name="graphRoot">The root.</param>
     /// <returns>The chains that end in the unloaded load context.</returns>
-    public List<GraphHit> Walk(GraphRoot root)
+    public List<GraphHit> Walk(GraphRoot graphRoot)
     {
-        _skipInternals = root.Kind != LeakKind.Splicer;
+        _skipInternals = graphRoot.Kind != LeakKind.Splicer;
         var hits = new List<GraphHit>();
         var nodes = new List<GraphNode>();
         var queue = new Queue<int>();
-        Enqueue(nodes, queue, new GraphNode(root.Value!, -1, "", root.HolderType, root.FieldName), root.Value);
+        Enqueue(nodes, queue, new GraphNode(graphRoot.Value!, -1, "", graphRoot.HolderType, graphRoot.FieldName), graphRoot.Value);
 
         while (queue.TryDequeue(out var index))
         {
@@ -53,11 +53,11 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
             var value = nodes[index].Value;
             if (value is Delegate handlers)
             {
-                VisitDelegate(handlers, index, root, nodes, queue, hits);
+                VisitDelegate(handlers, index, graphRoot, nodes, queue, hits);
             }
             else if (IsTarget(value))
             {
-                hits.Add(Hit(root, nodes, index, Describe(value), eventName: null));
+                hits.Add(Hit(graphRoot, nodes, index, Describe(value), eventName: null));
             }
             else if (value is Array array)
             {
@@ -72,22 +72,22 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
         return hits;
     }
 
-    private void VisitDelegate(Delegate handlers, int index, GraphRoot root, List<GraphNode> nodes, Queue<int> queue, List<GraphHit> hits)
+    private void VisitDelegate(Delegate handlers, int index, GraphRoot graphRoot, List<GraphNode> nodes, Queue<int> queue, List<GraphHit> hits)
     {
         foreach (var handler in handlers.GetInvocationList())
         {
-            var method = handler.Method;
-            if (BelongsTo(method.DeclaringType) || (handler.Target is { } owner && IsTarget(owner)))
+            var methodInfo = handler.Method;
+            if (BelongsTo(methodInfo.DeclaringType) || (handler.Target is { } owner && IsTarget(owner)))
             {
-                var node = nodes[index];
-                var eventName = FindEvent(node.HolderType, node.FieldName, handlers.GetType()) is { } info
-                    ? $"{info.DeclaringType?.FullName}.{info.Name}"
+                var graphNode = nodes[index];
+                var eventName = FindEvent(graphNode.HolderType, graphNode.FieldName, handlers.GetType()) is { } eventInfo
+                    ? $"{eventInfo.DeclaringType?.FullName}.{eventInfo.Name}"
                     : null;
-                hits.Add(Hit(root, nodes, index, $"{method.DeclaringType?.FullName}.{method.Name}", eventName));
+                hits.Add(Hit(graphRoot, nodes, index, $"{methodInfo.DeclaringType?.FullName}.{methodInfo.Name}", eventName));
             }
             else if (handler.Target is { } other)
             {
-                Enqueue(nodes, queue, new GraphNode(other, index, $" -> {method.Name}.Target", null, null), other);
+                Enqueue(nodes, queue, new GraphNode(other, index, $" -> {methodInfo.Name}.Target", null, null), other);
             }
         }
     }
@@ -96,25 +96,25 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
     /// Finds the event a delegate field belongs to: a field-like event has the field's name; an event
     /// with custom accessors is matched by its handler type if that is unambiguous.
     /// </summary>
-    private static EventInfo? FindEvent(Type? holder, string? fieldName, Type handlerType)
+    private static EventInfo? FindEvent(Type? holderType, string? fieldName, Type handlerType)
     {
-        if (holder is null || fieldName is null)
+        if (holderType is null || fieldName is null)
         {
             return null;
         }
 
-        if (holder.GetEvent(fieldName, AnyEvent) is { } named)
+        if (holderType.GetEvent(fieldName, AnyEvent) is { } namedEventInfo)
         {
-            return named;
+            return namedEventInfo;
         }
 
-        var candidates = holder.GetEvents(AnyEvent).Where(e => e.EventHandlerType == handlerType).Take(2).ToList();
+        var candidates = holderType.GetEvents(AnyEvent).Where(e => e.EventHandlerType == handlerType).Take(2).ToList();
         return candidates.Count == 1 ? candidates[0] : null;
     }
 
     private void VisitArray(Array array, int index, List<GraphNode> nodes, Queue<int> queue)
     {
-        if (array.GetType().GetElementType() is not { } element || IsScalar(element))
+        if (array.GetType().GetElementType() is not { } elementType || IsScalar(elementType))
         {
             return;
         }
@@ -129,23 +129,23 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
     private void VisitFields(object value, int index, List<GraphNode> nodes, Queue<int> queue)
     {
         var type = value.GetType();
-        foreach (var field in Fields(type))
+        foreach (var fieldInfo in Fields(type))
         {
             object? child;
             try
             {
-                child = field.GetValue(value);
+                child = fieldInfo.GetValue(value);
             }
             catch (Exception ex) when (ex is NotSupportedException or FieldAccessException or ArgumentException or TargetInvocationException)
             {
                 continue;
             }
 
-            Enqueue(nodes, queue, new GraphNode(child!, index, "." + field.Name, field.DeclaringType, field.Name), child);
+            Enqueue(nodes, queue, new GraphNode(child!, index, "." + fieldInfo.Name, fieldInfo.DeclaringType, fieldInfo.Name), child);
         }
     }
 
-    private void Enqueue(List<GraphNode> nodes, Queue<int> queue, GraphNode node, object? value)
+    private void Enqueue(List<GraphNode> nodes, Queue<int> queue, GraphNode graphNode, object? value)
     {
         if (value is null || TryGetType(value) is not { } type || IsScalar(type)
             || (_skipInternals && internals.Contains(value, ReferenceEqualityComparer.Instance)))
@@ -161,7 +161,7 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
         }
 
         _enqueued++;
-        nodes.Add(node);
+        nodes.Add(graphNode);
         queue.Enqueue(nodes.Count - 1);
     }
 
@@ -205,11 +205,11 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
 
     private bool IsTarget(object value) => value switch
     {
-        AssemblyLoadContext context => ReferenceEquals(context, target),
+        AssemblyLoadContext context => ReferenceEquals(context, assemblyLoadContext),
         Type type => BelongsTo(type),
-        MemberInfo member => BelongsTo(member.DeclaringType),
-        Assembly assembly => ReferenceEquals(AssemblyLoadContext.GetLoadContext(assembly), target),
-        Module module => ReferenceEquals(AssemblyLoadContext.GetLoadContext(module.Assembly), target),
+        MemberInfo memberInfo => BelongsTo(memberInfo.DeclaringType),
+        Assembly assembly => ReferenceEquals(AssemblyLoadContext.GetLoadContext(assembly), assemblyLoadContext),
+        Module module => ReferenceEquals(AssemblyLoadContext.GetLoadContext(module.Assembly), assemblyLoadContext),
         _ => BelongsTo(value.GetType()),
     };
 
@@ -222,7 +222,7 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
 
         if (!_belongs.TryGetValue(type, out var belongs))
         {
-            belongs = ReferenceEquals(AssemblyLoadContext.GetLoadContext(type.Assembly), target)
+            belongs = ReferenceEquals(AssemblyLoadContext.GetLoadContext(type.Assembly), assemblyLoadContext)
                       || (type.HasElementType && BelongsTo(type.GetElementType()))
                       || (type.IsConstructedGenericType && type.GetGenericArguments().Any(BelongsTo));
             _belongs[type] = belongs;
@@ -235,12 +235,12 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
     {
         AssemblyLoadContext context => $"its load context '{context.Name}'",
         Type type => $"its type {type.FullName}",
-        MemberInfo member => $"its member {member.DeclaringType?.FullName}.{member.Name}",
+        MemberInfo memberInfo => $"its member {memberInfo.DeclaringType?.FullName}.{memberInfo.Name}",
         Assembly assembly => $"its assembly {assembly.GetName().Name}",
         _ => $"an instance of {value.GetType().FullName}",
     };
 
-    private static GraphHit Hit(GraphRoot root, List<GraphNode> nodes, int index, string target, string? eventName)
+    private static GraphHit Hit(GraphRoot graphRoot, List<GraphNode> nodes, int index, string target, string? eventName)
     {
         var edges = new List<string>();
         var viaTimer = false;
@@ -251,7 +251,7 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext target, int maxObjec
         }
 
         edges.Reverse();
-        var path = new StringBuilder(root.Description).AppendJoin("", edges).Append(" -> ").Append(target).ToString();
-        return new GraphHit(root.Description, root.Kind, root.PluginKey, path, target, eventName, viaTimer);
+        var path = new StringBuilder(graphRoot.Description).AppendJoin("", edges).Append(" -> ").Append(target).ToString();
+        return new GraphHit(graphRoot.Description, graphRoot.Kind, graphRoot.PluginKey, path, target, eventName, viaTimer);
     }
 }

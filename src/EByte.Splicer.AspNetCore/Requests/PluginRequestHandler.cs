@@ -12,17 +12,17 @@ internal static class PluginRequestHandler
 {
     /// <summary>Wraps an endpoint's request delegate with request counting and the plug-in's request scope.</summary>
     /// <param name="inner">The endpoint's own request delegate.</param>
-    /// <param name="plugin">The plug-in.</param>
+    /// <param name="pluginRequests">The plug-in.</param>
     /// <param name="template">The route template, kept for logging and metrics.</param>
     /// <param name="displayName">The endpoint's display name.</param>
     /// <returns>The wrapped request delegate.</returns>
-    public static RequestDelegate Wrap(RequestDelegate inner, PluginRequests plugin, string template, string? displayName)
+    public static RequestDelegate Wrap(RequestDelegate inner, PluginRequests pluginRequests, string template, string? displayName)
     {
-        var stub = new Endpoint(
+        var stubEndpoint = new Endpoint(
             requestDelegate: null,
-            new EndpointMetadataCollection(new RouteDiagnostics(template), new PluginEndpointMetadata(plugin.PluginKey)),
+            new EndpointMetadataCollection(new RouteDiagnostics(template), new PluginEndpointMetadata(pluginRequests.PluginKey)),
             displayName);
-        return context => InvokeAsync(context, inner, plugin, stub);
+        return context => InvokeAsync(context, inner, pluginRequests, stubEndpoint);
     }
 
     /// <summary>
@@ -31,57 +31,57 @@ internal static class PluginRequestHandler
     /// host's request services second; afterwards it is the host's again.
     /// </summary>
     /// <remarks>
-    /// Afterwards the endpoint is replaced with <paramref name="stub"/>, which holds no plug-in
+    /// Afterwards the endpoint is replaced with <paramref name="stubEndpoint"/>, which holds no plug-in
     /// objects, only what logging and metrics read at the end of a request, and the form feature
     /// (which references the endpoint) is replaced. Servers reuse
     /// <see cref="HttpContext"/> objects for the next request on the same connection, and until then
     /// the endpoint would keep the plug-in in memory, even after it was unloaded.
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task InvokeAsync(HttpContext context, RequestDelegate inner, PluginRequests plugin, Endpoint stub)
+    private static async Task InvokeAsync(HttpContext httpContext, RequestDelegate inner, PluginRequests pluginRequests, Endpoint stubEndpoint)
     {
-        if (!plugin.InFlight.TryEnter())
+        if (!pluginRequests.InFlight.TryEnter())
         {
             // The endpoint was matched just before the plug-in's controllers were removed.
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
 
         try
         {
-            var hostServices = context.RequestServices;
-            var endpoint = context.GetEndpoint();
+            var hostServiceProvider = httpContext.RequestServices;
+            var endpoint = httpContext.GetEndpoint();
             try
             {
-                await using var scope = plugin.Services.CreateAsyncScope();
-                context.RequestServices = new FallbackServiceProvider(scope.ServiceProvider, hostServices);
-                await inner(context);
+                await using var asyncServiceScope = pluginRequests.Services.CreateAsyncScope();
+                httpContext.RequestServices = new FallbackServiceProvider(asyncServiceScope.ServiceProvider, hostServiceProvider);
+                await inner(httpContext);
             }
             finally
             {
-                context.RequestServices = hostServices;
-                ReleaseEndpoint(context, endpoint, stub);
+                httpContext.RequestServices = hostServiceProvider;
+                ReleaseEndpoint(httpContext, endpoint, stubEndpoint);
             }
         }
         finally
         {
             // Last and unconditional: a request that is never counted out makes every unload wait.
-            plugin.InFlight.Exit();
+            pluginRequests.InFlight.Exit();
         }
     }
 
-    private static void ReleaseEndpoint(HttpContext context, Endpoint? endpoint, Endpoint stub)
+    private static void ReleaseEndpoint(HttpContext httpContext, Endpoint? endpoint, Endpoint stubEndpoint)
     {
-        if (ReferenceEquals(context.GetEndpoint(), endpoint))
+        if (ReferenceEquals(httpContext.GetEndpoint(), endpoint))
         {
-            context.SetEndpoint(stub);
+            httpContext.SetEndpoint(stubEndpoint);
         }
 
         // Routing and MVC create a form feature that holds the endpoint. Keep a form that was
         // read; otherwise the next access creates a new feature.
-        if (context.Features.Get<IFormFeature>() is FormFeature form)
+        if (httpContext.Features.Get<IFormFeature>() is FormFeature formFeature)
         {
-            context.Features.Set<IFormFeature>(form.Form is { } read ? new FormFeature(read) : null);
+            httpContext.Features.Set<IFormFeature>(formFeature.Form is { } readFormCollection ? new FormFeature(readFormCollection) : null);
         }
     }
 }

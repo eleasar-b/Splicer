@@ -12,23 +12,23 @@ internal sealed class AttributeArgumentTypeProvider : ICustomAttributeTypeProvid
     {
     }
 
-    public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+    public string GetPrimitiveType(PrimitiveTypeCode primitiveTypeCode) => primitiveTypeCode.ToString();
 
     public string GetSystemType() => "System.Type";
 
     public string GetSZArrayType(string elementType) => elementType + "[]";
 
     // Full names, so that IsSystemType recognizes System.Type parameters.
-    public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
+    public string GetTypeFromDefinition(MetadataReader metadataReader, TypeDefinitionHandle typeDefinitionHandle, byte rawTypeKind)
     {
-        var type = reader.GetTypeDefinition(handle);
-        return FullName(reader.GetString(type.Namespace), reader.GetString(type.Name));
+        var typeDefinition = metadataReader.GetTypeDefinition(typeDefinitionHandle);
+        return FullName(metadataReader.GetString(typeDefinition.Namespace), metadataReader.GetString(typeDefinition.Name));
     }
 
-    public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+    public string GetTypeFromReference(MetadataReader metadataReader, TypeReferenceHandle typeReferenceHandle, byte rawTypeKind)
     {
-        var type = reader.GetTypeReference(handle);
-        return FullName(reader.GetString(type.Namespace), reader.GetString(type.Name));
+        var typeReference = metadataReader.GetTypeReference(typeReferenceHandle);
+        return FullName(metadataReader.GetString(typeReference.Namespace), metadataReader.GetString(typeReference.Name));
     }
 
     public string GetTypeFromSerializedName(string name) => name;

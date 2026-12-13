@@ -8,17 +8,17 @@ public sealed class TrafficTests
     [Fact]
     public async Task Load_and_unload_under_request_traffic()
     {
-        using var sandbox = new PluginSandbox("TodoApi");
-        await using var web = await WebTestHost.StartAsync();
-        using var stop = new CancellationTokenSource();
+        using var pluginSandbox = new PluginSandbox("TodoApi");
+        await using var webTestHost = await WebTestHost.StartAsync();
+        using var stopCancellationTokenSource = new CancellationTokenSource();
         var failures = new List<int>();
 
         async Task SendAsync()
         {
-            while (!stop.IsCancellationRequested)
+            while (!stopCancellationTokenSource.IsCancellationRequested)
             {
-                var (status, _) = await web.GetAsync("/host");
-                var (todos, _) = await web.GetAsync("/api/todoapi/todos");
+                var (status, _) = await webTestHost.GetAsync("/host");
+                var (todos, _) = await webTestHost.GetAsync("/api/todoapi/todos");
                 lock (failures)
                 {
                     failures.AddRange(new[] { status, todos }.Where(s => s is not 200 and not 404));
@@ -29,12 +29,12 @@ public sealed class TrafficTests
         var traffic = Enumerable.Range(0, 4).Select(_ => Task.Run(SendAsync)).ToList();
         for (var round = 0; round < 5; round++)
         {
-            await Task.Run(() => web.Plugins.Load(sandbox["TodoApi"]));
+            await Task.Run(() => webTestHost.Plugins.Load(pluginSandbox["TodoApi"]));
             await Task.Delay(50);
-            await Task.Run(() => web.Plugins.Unload("TodoApi"));
+            await Task.Run(() => webTestHost.Plugins.Unload("TodoApi"));
         }
 
-        await stop.CancelAsync();
+        await stopCancellationTokenSource.CancelAsync();
         await Task.WhenAll(traffic);
         Assert.Empty(failures);
     }

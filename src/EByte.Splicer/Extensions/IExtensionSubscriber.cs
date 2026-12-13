@@ -7,7 +7,7 @@ internal interface IExtensionSubscriber
     Type ServiceType { get; }
 
     /// <summary>Invokes the handlers. Exceptions are collected, not thrown.</summary>
-    /// <param name="args">The event data.</param>
+    /// <param name="extensionsChangedEventArgs">The event data.</param>
     /// <param name="errors">Receives the exceptions the handlers threw.</param>
-    void Notify(ExtensionsChangedEventArgs args, List<Exception> errors);
+    void Notify(ExtensionsChangedEventArgs extensionsChangedEventArgs, List<Exception> errors);
 }

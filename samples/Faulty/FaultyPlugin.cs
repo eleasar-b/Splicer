@@ -17,10 +17,10 @@ public sealed class FaultyPlugin : PluginBase<AsyncOnlyService>
     }
 
     /// <inheritdoc />
-    public override void OnStarted(IServiceProvider services)
+    public override void OnStarted(IServiceProvider serviceProvider)
     {
         FaultSwitches.Starting?.Invoke();
-        base.OnStarted(services);
+        base.OnStarted(serviceProvider);
         if (FaultSwitches.ThrowOnStarted)
         {
             throw new InvalidOperationException("Faulty failed to start.");

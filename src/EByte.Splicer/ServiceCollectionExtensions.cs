@@ -28,19 +28,19 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         if (services.Any(d => d.ServiceType == typeof(PluginHost))
-            && services.LastOrDefault(d => d.ServiceType == typeof(SplicerOptions))?.ImplementationInstance is SplicerOptions existing)
+            && services.LastOrDefault(d => d.ServiceType == typeof(SplicerOptions))?.ImplementationInstance is SplicerOptions existingSplicerOptions)
         {
-            configure?.Invoke(existing);
+            configure?.Invoke(existingSplicerOptions);
             return services;
         }
 
-        var options = new SplicerOptions();
-        configure?.Invoke(options);
+        var splicerOptions = new SplicerOptions();
+        configure?.Invoke(splicerOptions);
 
         // The options are registered so that integrations such as EByte.Splicer.AspNetCore can add
         // shared assemblies before the host is created. The collection is captured, not copied, so
         // registrations added after AddSplicer are included.
-        services.AddSingleton(options);
+        services.AddSingleton(splicerOptions);
         services.AddSingleton(sp =>
         {
             // The host resolves the exposed singletons while it is created; one of them that needs
@@ -53,7 +53,7 @@ public static class ServiceCollectionExtensions
             t_creatingHost = true;
             try
             {
-                return new PluginHost(options, sp, services);
+                return new PluginHost(splicerOptions, sp, services);
             }
             finally
             {

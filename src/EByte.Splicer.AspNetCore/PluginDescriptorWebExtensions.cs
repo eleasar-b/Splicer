@@ -10,28 +10,28 @@ public static class PluginDescriptorWebExtensions
     private static readonly char[] s_urlSpecial = ['%', '?', '#', ':'];
 
     /// <summary>The web frontend of a plug-in.</summary>
-    /// <param name="plugin">The plug-in.</param>
-    extension(PluginDescriptor plugin)
+    /// <param name="pluginDescriptor">The plug-in.</param>
+    extension(PluginDescriptor pluginDescriptor)
     {
         /// <summary>
         /// Gets the path of the plug-in's frontend entry module relative to its <c>wwwroot</c> folder, with
         /// <c>/</c> as separator; null if it has none or the path is invalid (a warning is logged then).
         /// </summary>
-        public string? FrontendEntry => WebPath(RawValue(plugin, nameof(SplicerWebPluginAttribute.FrontendEntry)));
+        public string? FrontendEntry => WebPath(RawValue(pluginDescriptor, nameof(SplicerWebPluginAttribute.FrontendEntry)));
 
         /// <summary>
         /// Gets the path of the plug-in's icon relative to its <c>wwwroot</c> folder, with <c>/</c> as
         /// separator; null if it has none or the path is invalid (a warning is logged then).
         /// </summary>
-        public string? Icon => WebPath(RawValue(plugin, nameof(SplicerWebPluginAttribute.Icon)));
+        public string? Icon => WebPath(RawValue(pluginDescriptor, nameof(SplicerWebPluginAttribute.Icon)));
     }
 
     /// <summary>Gets a property of the plug-in's <see cref="SplicerWebPluginAttribute"/> as written.</summary>
-    /// <param name="plugin">The plug-in.</param>
+    /// <param name="pluginDescriptor">The plug-in.</param>
     /// <param name="name">The property name.</param>
     /// <returns>The value, or null if not set.</returns>
-    internal static string? RawValue(PluginDescriptor plugin, string name)
-        => plugin.AssemblyAttributes.FirstOrDefault(a => a.TypeName == typeof(SplicerWebPluginAttribute).FullName)
+    internal static string? RawValue(PluginDescriptor pluginDescriptor, string name)
+        => pluginDescriptor.AssemblyAttributes.FirstOrDefault(a => a.TypeName == typeof(SplicerWebPluginAttribute).FullName)
             ?.NamedArguments.GetValueOrDefault(name) as string;
 
     /// <summary>Checks that a path stays inside <c>wwwroot</c> and normalizes it to forward slashes.</summary>

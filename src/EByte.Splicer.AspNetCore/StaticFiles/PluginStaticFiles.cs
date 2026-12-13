@@ -14,59 +14,59 @@ namespace EByte.Splicer.AspNetCore.StaticFiles;
 /// </summary>
 internal sealed partial class PluginStaticFiles
 {
-    private static readonly FileExtensionContentTypeProvider s_contentTypes = new();
+    private static readonly FileExtensionContentTypeProvider s_fileExtensionContentTypeProvider = new();
     private readonly ConcurrentDictionary<string, PluginDescriptor> _plugins = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Initializes a new instance and starts following the plug-in host.</summary>
-    /// <param name="host">The plug-in host.</param>
+    /// <param name="pluginHost">The plug-in host.</param>
     /// <param name="logger">Gets the warnings about invalid paths.</param>
-    public PluginStaticFiles(PluginHost host, ILogger logger)
+    public PluginStaticFiles(PluginHost pluginHost, ILogger logger)
     {
-        host.PluginLoaded += (_, e) =>
+        pluginHost.PluginLoaded += (_, e) =>
         {
             _plugins[e.Plugin.Key] = e.Plugin;
             WarnAboutInvalidPaths(logger, e.Plugin);
         };
-        host.PluginUnloading += (_, e) => _plugins.TryRemove(new KeyValuePair<string, PluginDescriptor>(e.Plugin.Key, e.Plugin));
-        foreach (var plugin in host.Plugins)
+        pluginHost.PluginUnloading += (_, e) => _plugins.TryRemove(new KeyValuePair<string, PluginDescriptor>(e.Plugin.Key, e.Plugin));
+        foreach (var pluginDescriptor in pluginHost.Plugins)
         {
-            _plugins.TryAdd(plugin.Key, plugin);
-            WarnAboutInvalidPaths(logger, plugin);
-            if (!host.IsLoaded(plugin.Key))
+            _plugins.TryAdd(pluginDescriptor.Key, pluginDescriptor);
+            WarnAboutInvalidPaths(logger, pluginDescriptor);
+            if (!pluginHost.IsLoaded(pluginDescriptor.Key))
             {
                 // Unloaded between the list and the line above.
-                _plugins.TryRemove(new KeyValuePair<string, PluginDescriptor>(plugin.Key, plugin));
+                _plugins.TryRemove(new KeyValuePair<string, PluginDescriptor>(pluginDescriptor.Key, pluginDescriptor));
             }
         }
     }
 
     /// <summary>Serves one file.</summary>
-    /// <param name="context">The request.</param>
+    /// <param name="httpContext">The request.</param>
     /// <param name="plugin">The plug-in key from the URL, in any casing.</param>
     /// <param name="path">The file's path below the plug-in's <c>wwwroot</c> folder.</param>
     /// <returns>The file, or 404.</returns>
-    public IResult Serve(HttpContext context, string plugin, string? path)
+    public IResult Serve(HttpContext httpContext, string plugin, string? path)
     {
-        if (string.IsNullOrEmpty(path) || !_plugins.TryGetValue(plugin, out var descriptor))
+        if (string.IsNullOrEmpty(path) || !_plugins.TryGetValue(plugin, out var pluginDescriptor))
         {
             return Results.NotFound();
         }
 
-        var root = Path.Combine(descriptor.Directory, "wwwroot") + Path.DirectorySeparatorChar;
-        var file = new FileInfo(Path.GetFullPath(Path.Combine(root, path)));
-        if (!file.FullName.StartsWith(root, StringComparison.Ordinal)
-            || !file.Exists
-            || !s_contentTypes.TryGetContentType(file.Name, out var contentType))
+        var root = Path.Combine(pluginDescriptor.Directory, "wwwroot") + Path.DirectorySeparatorChar;
+        var fileInfo = new FileInfo(Path.GetFullPath(Path.Combine(root, path)));
+        if (!fileInfo.FullName.StartsWith(root, StringComparison.Ordinal)
+            || !fileInfo.Exists
+            || !s_fileExtensionContentTypeProvider.TryGetContentType(fileInfo.Name, out var contentType))
         {
             // Unknown file types are not served, like the static file middleware does by default.
             return Results.NotFound();
         }
 
-        FileStream stream;
+        FileStream fileStream;
         try
         {
             // Shared for writing and deleting, so that deploying a new version is never blocked by a download.
-            stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            fileStream = new FileStream(fileInfo.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -74,18 +74,18 @@ internal sealed partial class PluginStaticFiles
         }
 
         // Browsers revalidate every time; the tag changes with each new file, so they never keep old code after a reload.
-        context.Response.Headers.CacheControl = "no-cache";
-        var tag = new EntityTagHeaderValue($"\"{file.LastWriteTimeUtc.Ticks:x}-{file.Length:x}\"");
-        return Results.File(stream, contentType, lastModified: file.LastWriteTimeUtc, entityTag: tag, enableRangeProcessing: true);
+        httpContext.Response.Headers.CacheControl = "no-cache";
+        var entityTagHeaderValue = new EntityTagHeaderValue($"\"{fileInfo.LastWriteTimeUtc.Ticks:x}-{fileInfo.Length:x}\"");
+        return Results.File(fileStream, contentType, lastModified: fileInfo.LastWriteTimeUtc, entityTag: entityTagHeaderValue, enableRangeProcessing: true);
     }
 
-    private static void WarnAboutInvalidPaths(ILogger logger, PluginDescriptor plugin)
+    private static void WarnAboutInvalidPaths(ILogger logger, PluginDescriptor pluginDescriptor)
     {
         foreach (var name in (string[])[nameof(SplicerWebPluginAttribute.FrontendEntry), nameof(SplicerWebPluginAttribute.Icon)])
         {
-            if (PluginDescriptorWebExtensions.RawValue(plugin, name) is { } path && PluginDescriptorWebExtensions.WebPath(path) is null)
+            if (PluginDescriptorWebExtensions.RawValue(pluginDescriptor, name) is { } path && PluginDescriptorWebExtensions.WebPath(path) is null)
             {
-                LogInvalidPath(logger, plugin.Key, name, path);
+                LogInvalidPath(logger, pluginDescriptor.Key, name, path);
             }
         }
     }

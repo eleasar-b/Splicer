@@ -22,8 +22,8 @@ public interface IPlugin
     void ConfigureServices(IServiceCollection services);
 
     /// <summary>Called after the plug-in's service provider has been built.</summary>
-    /// <param name="services">The plug-in's own service provider.</param>
-    void OnStarted(IServiceProvider services)
+    /// <param name="serviceProvider">The plug-in's own service provider.</param>
+    void OnStarted(IServiceProvider serviceProvider)
     {
     }
 

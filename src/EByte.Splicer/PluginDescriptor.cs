@@ -112,16 +112,16 @@ public sealed record PluginDescriptor
         var folderName = Path.GetFileName(dir);
         var contracts = assemblies.Where(a => a.IsContract).ToList();
         var local = assemblies.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var main = FindMainAssembly(dir, folderName, assemblies, local, hasContracts: contracts.Count > 0);
-        var descriptor = main is null
+        var mainAssemblyFacts = FindMainAssembly(dir, folderName, assemblies, local, hasContracts: contracts.Count > 0);
+        var pluginDescriptor = mainAssemblyFacts is null
             ? ContractPackageIdentity(dir, folderName)
-            : PluginIdentityReader.Read(main);
+            : PluginIdentityReader.Read(mainAssemblyFacts);
 
-        return descriptor with
+        return pluginDescriptor with
         {
             Directory = dir,
-            AssemblyPath = main?.Path,
-            ResolverAssemblyPath = main?.Path ?? contracts[0].Path,
+            AssemblyPath = mainAssemblyFacts?.Path,
+            ResolverAssemblyPath = mainAssemblyFacts?.Path ?? contracts[0].Path,
             Exports = contracts.Select(a => a.Identity).ToList(),
             References = assemblies
                 .SelectMany(a => a.References)
@@ -199,19 +199,19 @@ public sealed record PluginDescriptor
     private static AssemblyFacts? FindMainAssembly(string dir, string folderName, List<AssemblyFacts> assemblies, HashSet<string> local, bool hasContracts)
     {
         var candidates = assemblies.Where(a => a.HasPluginEntry).ToList();
-        var byFolderName = candidates.FirstOrDefault(a => string.Equals(a.Name, folderName, StringComparison.OrdinalIgnoreCase));
-        if (byFolderName is not null)
+        var byFolderNameAssemblyFacts = candidates.FirstOrDefault(a => string.Equals(a.Name, folderName, StringComparison.OrdinalIgnoreCase));
+        if (byFolderNameAssemblyFacts is not null)
         {
-            return byFolderName;
+            return byFolderNameAssemblyFacts;
         }
 
         // A folder-named assembly that is not a contract but has no visible entry point is almost
         // certainly a plug-in whose entry class Splicer cannot see; do not treat it as a contract package.
-        var named = assemblies.FirstOrDefault(a => string.Equals(a.Name, folderName, StringComparison.OrdinalIgnoreCase));
-        if (candidates.Count == 0 && named is { IsContract: false })
+        var namedAssemblyFacts = assemblies.FirstOrDefault(a => string.Equals(a.Name, folderName, StringComparison.OrdinalIgnoreCase));
+        if (candidates.Count == 0 && namedAssemblyFacts is { IsContract: false })
         {
             throw new PluginException(
-                $"'{named.Path}' has no public, non-nested IPlugin implementation that Splicer can find. The entry " +
+                $"'{namedAssemblyFacts.Path}' has no public, non-nested IPlugin implementation that Splicer can find. The entry " +
                 "class must implement IPlugin directly or through base classes in the plug-in folder.");
         }
 

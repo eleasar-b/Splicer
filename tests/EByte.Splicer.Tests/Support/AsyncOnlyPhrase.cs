@@ -3,8 +3,8 @@ using EByte.Splicer.Samples.HostContracts;
 namespace EByte.Splicer.Tests.Support;
 
 /// <summary>A transient host service that can only be disposed asynchronously and has such a dependency too.</summary>
-/// <param name="resource">The dependency.</param>
-internal sealed class AsyncOnlyPhrase(AsyncOnlyResource resource) : IGreetingPhrase, IAsyncDisposable
+/// <param name="asyncOnlyResource">The dependency.</param>
+internal sealed class AsyncOnlyPhrase(AsyncOnlyResource asyncOnlyResource) : IGreetingPhrase, IAsyncDisposable
 {
     private static int s_disposed;
 
@@ -12,7 +12,7 @@ internal sealed class AsyncOnlyPhrase(AsyncOnlyResource resource) : IGreetingPhr
     public static int Disposed => s_disposed;
 
     /// <inheritdoc />
-    public string Phrase => resource.Text;
+    public string Phrase => asyncOnlyResource.Text;
 
     /// <inheritdoc />
     public ValueTask DisposeAsync()

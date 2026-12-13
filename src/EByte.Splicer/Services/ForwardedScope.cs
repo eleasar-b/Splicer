@@ -23,27 +23,27 @@ namespace EByte.Splicer.Services;
 /// </remarks>
 internal sealed class ForwardedScope : IDisposable, IAsyncDisposable
 {
-    private AsyncServiceScope? _scope;
+    private AsyncServiceScope? _asyncServiceScope;
 
     /// <summary>Creates a forwarded transient service for a consumer.</summary>
-    /// <param name="consumer">The provider the service is resolved from; it owns the result.</param>
-    /// <param name="source">The container that owns the registration.</param>
-    /// <param name="registration">The transient registration in <paramref name="source"/>.</param>
+    /// <param name="consumerServiceProvider">The provider the service is resolved from; it owns the result.</param>
+    /// <param name="sourceServiceProvider">The container that owns the registration.</param>
+    /// <param name="registrationServiceDescriptor">The transient registration in <paramref name="sourceServiceProvider"/>.</param>
     /// <returns>The new service.</returns>
-    public static object Create(IServiceProvider consumer, IServiceProvider source, ServiceDescriptor registration)
+    public static object Create(IServiceProvider consumerServiceProvider, IServiceProvider sourceServiceProvider, ServiceDescriptor registrationServiceDescriptor)
     {
-        var holder = consumer.GetRequiredService<ForwardedScope>();
-        var scope = source.CreateAsyncScope();
-        holder._scope = scope;
-        return registration.ImplementationFactory is { } factory
-            ? factory(scope.ServiceProvider)
-            : ActivatorUtilities.CreateInstance(scope.ServiceProvider, registration.ImplementationType!);
+        var holderForwardedScope = consumerServiceProvider.GetRequiredService<ForwardedScope>();
+        var asyncServiceScope = sourceServiceProvider.CreateAsyncScope();
+        holderForwardedScope._asyncServiceScope = asyncServiceScope;
+        return registrationServiceDescriptor.ImplementationFactory is { } factory
+            ? factory(asyncServiceScope.ServiceProvider)
+            : ActivatorUtilities.CreateInstance(asyncServiceScope.ServiceProvider, registrationServiceDescriptor.ImplementationType!);
     }
 
     /// <summary>Disposes the source scope and with it the service's dependencies.</summary>
-    public void Dispose() => _scope?.Dispose();
+    public void Dispose() => _asyncServiceScope?.Dispose();
 
     /// <summary>Disposes the source scope and with it the service's dependencies.</summary>
     /// <returns>A task that completes when the scope is disposed.</returns>
-    public ValueTask DisposeAsync() => _scope?.DisposeAsync() ?? ValueTask.CompletedTask;
+    public ValueTask DisposeAsync() => _asyncServiceScope?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

@@ -12,24 +12,24 @@ namespace EByte.Splicer.Loading;
 /// </summary>
 internal sealed class PluginLoadContext : AssemblyLoadContext
 {
-    private readonly AssemblyDependencyResolver _resolver;
+    private readonly AssemblyDependencyResolver _assemblyDependencyResolver;
     private readonly IReadOnlySet<string> _shared;
     private readonly IReadOnlyList<PluginLoadContext> _dependencies;
 
     /// <summary>Initializes a new collectible load context for a plug-in.</summary>
-    /// <param name="descriptor">The plug-in.</param>
+    /// <param name="pluginDescriptor">The plug-in.</param>
     /// <param name="sharedAssemblies">Assembly names that always come from the default context.</param>
     /// <param name="dependencies">The load contexts of the plug-ins this plug-in depends on.</param>
     public PluginLoadContext(
-        PluginDescriptor descriptor,
+        PluginDescriptor pluginDescriptor,
         IReadOnlySet<string> sharedAssemblies,
         IReadOnlyList<PluginLoadContext> dependencies)
-        : base(name: $"Splicer:{descriptor.Key}", isCollectible: true)
+        : base(name: $"Splicer:{pluginDescriptor.Key}", isCollectible: true)
     {
-        Descriptor = descriptor;
+        Descriptor = pluginDescriptor;
         _shared = sharedAssemblies;
         _dependencies = dependencies;
-        _resolver = new AssemblyDependencyResolver(descriptor.ResolverAssemblyPath);
+        _assemblyDependencyResolver = new AssemblyDependencyResolver(pluginDescriptor.ResolverAssemblyPath);
     }
 
     /// <summary>Gets the plug-in this context belongs to.</summary>
@@ -38,16 +38,16 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     /// <summary>Searches the dependencies recursively for a plug-in that exports the assembly.</summary>
     private PluginLoadContext? FindExporter(string assemblyName)
     {
-        foreach (var dep in _dependencies)
+        foreach (var depPluginLoadContext in _dependencies)
         {
-            if (dep.Descriptor.ExportsAssembly(assemblyName))
+            if (depPluginLoadContext.Descriptor.ExportsAssembly(assemblyName))
             {
-                return dep;
+                return depPluginLoadContext;
             }
 
-            if (dep.FindExporter(assemblyName) is { } transitive)
+            if (depPluginLoadContext.FindExporter(assemblyName) is { } transitivePluginLoadContext)
             {
-                return transitive;
+                return transitivePluginLoadContext;
             }
         }
 
@@ -63,12 +63,12 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
             return null; // default context
         }
 
-        if (FindExporter(name) is { } exporter)
+        if (FindExporter(name) is { } exporterPluginLoadContext)
         {
-            return exporter.LoadFromAssemblyName(assemblyName);
+            return exporterPluginLoadContext.LoadFromAssemblyName(assemblyName);
         }
 
-        if (_resolver.ResolveAssemblyToPath(assemblyName) is { } path)
+        if (_assemblyDependencyResolver.ResolveAssemblyToPath(assemblyName) is { } path)
         {
             return LoadWithoutLocking(path);
         }
@@ -77,7 +77,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     }
 
     protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
-        => _resolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } path
+        => _assemblyDependencyResolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } path
             ? LoadUnmanagedDllFromPath(path)
             : IntPtr.Zero;
 
@@ -92,14 +92,14 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     /// </summary>
     private Assembly LoadWithoutLocking(string path)
     {
-        using var dll = new MemoryStream(File.ReadAllBytes(path));
+        using var dllMemoryStream = new MemoryStream(File.ReadAllBytes(path));
         var pdbPath = Path.ChangeExtension(path, ".pdb");
         if (!File.Exists(pdbPath))
         {
-            return LoadFromStream(dll);
+            return LoadFromStream(dllMemoryStream);
         }
 
-        using var pdb = new MemoryStream(File.ReadAllBytes(pdbPath));
-        return LoadFromStream(dll, pdb);
+        using var pdbMemoryStream = new MemoryStream(File.ReadAllBytes(pdbPath));
+        return LoadFromStream(dllMemoryStream, pdbMemoryStream);
     }
 }

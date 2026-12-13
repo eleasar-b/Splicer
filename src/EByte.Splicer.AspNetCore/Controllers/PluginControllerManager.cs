@@ -21,38 +21,38 @@ namespace EByte.Splicer.AspNetCore.Controllers;
 /// </summary>
 internal sealed partial class PluginControllerManager : IDisposable
 {
-    private readonly Lock _gate = new(); // guards _plugins; Apply takes it inside MVC's rebuild
-    private readonly Lock _partsGate = new(); // serializes changes to the parts with MVC's rebuild
+    private readonly Lock _gateLock = new(); // guards _plugins; Apply takes it inside MVC's rebuild
+    private readonly Lock _partsGateLock = new(); // serializes changes to the parts with MVC's rebuild
     private readonly Dictionary<Assembly, PluginRequests> _plugins = [];
-    private readonly PluginHost _host;
-    private readonly ApplicationPartManager _parts;
-    private readonly PluginActionDescriptorChangeProvider _changes;
-    private readonly PluginControllerOptions _options;
+    private readonly PluginHost _pluginHost;
+    private readonly ApplicationPartManager _applicationPartManager;
+    private readonly PluginActionDescriptorChangeProvider _pluginActionDescriptorChangeProvider;
+    private readonly PluginControllerOptions _pluginControllerOptions;
     private readonly ILogger _logger;
-    private readonly PluginCacheCleanup _cleanup;
+    private readonly PluginCacheCleanup _pluginCacheCleanup;
     private bool _attached;
 
     /// <summary>Initializes a new instance.</summary>
-    /// <param name="host">The plug-in host to follow.</param>
-    /// <param name="hostServices">The application's service provider.</param>
-    /// <param name="parts">MVC's application parts.</param>
-    /// <param name="changes">Tells MVC to rebuild its actions.</param>
-    /// <param name="options">The options.</param>
+    /// <param name="pluginHost">The plug-in host to follow.</param>
+    /// <param name="hostServiceProvider">The application's service provider.</param>
+    /// <param name="applicationPartManager">MVC's application parts.</param>
+    /// <param name="pluginActionDescriptorChangeProvider">Tells MVC to rebuild its actions.</param>
+    /// <param name="pluginControllerOptions">The options.</param>
     /// <param name="logger">Receives errors and drain timeouts.</param>
     public PluginControllerManager(
-        PluginHost host,
-        IServiceProvider hostServices,
-        ApplicationPartManager parts,
-        PluginActionDescriptorChangeProvider changes,
-        PluginControllerOptions options,
+        PluginHost pluginHost,
+        IServiceProvider hostServiceProvider,
+        ApplicationPartManager applicationPartManager,
+        PluginActionDescriptorChangeProvider pluginActionDescriptorChangeProvider,
+        PluginControllerOptions pluginControllerOptions,
         ILogger logger)
     {
-        _host = host;
-        _parts = parts;
-        _changes = changes;
-        _options = options;
+        _pluginHost = pluginHost;
+        _applicationPartManager = applicationPartManager;
+        _pluginActionDescriptorChangeProvider = pluginActionDescriptorChangeProvider;
+        _pluginControllerOptions = pluginControllerOptions;
         _logger = logger;
-        _cleanup = new PluginCacheCleanup(hostServices, logger);
+        _pluginCacheCleanup = new PluginCacheCleanup(hostServiceProvider, logger);
     }
 
     /// <summary>Gets the conventions for all plug-in controllers.</summary>
@@ -66,7 +66,7 @@ internal sealed partial class PluginControllerManager : IDisposable
     /// <exception cref="InvalidOperationException">Already attached.</exception>
     public void Attach(IEndpointRouteBuilder endpoints)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
             if (_attached)
             {
@@ -76,7 +76,7 @@ internal sealed partial class PluginControllerManager : IDisposable
             _attached = true;
         }
 
-        _cleanup.WarnAboutMissingTargets();
+        _pluginCacheCleanup.WarnAboutMissingTargets();
 
         // MVC reads the application parts lazily on request threads, without a lock. Building the
         // actions now means that later changes are only read by the rebuild that NotifyChanged runs
@@ -84,14 +84,14 @@ internal sealed partial class PluginControllerManager : IDisposable
         _ = endpoints.ServiceProvider.GetService<IActionDescriptorCollectionProvider>()?.ActionDescriptors;
 
         // MapControllers is idempotent: it reuses the application's controller data source.
-        var controllers = endpoints.MapControllers();
-        controllers.Add(Apply);
-        controllers.Finally(ApplyFinally);
-        _host.PluginLoaded += OnPluginLoaded;
-        _host.PluginUnloading += OnPluginUnloading;
-        foreach (var plugin in _host.Plugins)
+        var controllerActionEndpointConventionBuilder = endpoints.MapControllers();
+        controllerActionEndpointConventionBuilder.Add(Apply);
+        controllerActionEndpointConventionBuilder.Finally(ApplyFinally);
+        _pluginHost.PluginLoaded += OnPluginLoaded;
+        _pluginHost.PluginUnloading += OnPluginUnloading;
+        foreach (var pluginDescriptor in _pluginHost.Plugins)
         {
-            Add(plugin.Key);
+            Add(pluginDescriptor.Key);
         }
     }
 
@@ -100,30 +100,30 @@ internal sealed partial class PluginControllerManager : IDisposable
     /// <returns>The plug-in key, or null if the assembly is not a plug-in with controllers.</returns>
     public string? FindKey(Assembly assembly)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            return _plugins.TryGetValue(assembly, out var plugin) ? plugin.PluginKey : null;
+            return _plugins.TryGetValue(assembly, out var pluginRequests) ? pluginRequests.PluginKey : null;
         }
     }
 
     /// <summary>Stops following the plug-in host.</summary>
     public void Dispose()
     {
-        _host.PluginLoaded -= OnPluginLoaded;
-        _host.PluginUnloading -= OnPluginUnloading;
-        _cleanup.Dispose();
+        _pluginHost.PluginLoaded -= OnPluginLoaded;
+        _pluginHost.PluginUnloading -= OnPluginUnloading;
+        _pluginCacheCleanup.Dispose();
     }
 
     /// <summary>Checks whether an assembly contains controllers, the way MVC finds them.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool HasControllers(Assembly assembly)
     {
-        var parts = new ApplicationPartManager();
-        parts.ApplicationParts.Add(new AssemblyPart(assembly));
-        parts.FeatureProviders.Add(new ControllerFeatureProvider());
-        var feature = new ControllerFeature();
-        parts.PopulateFeature(feature);
-        return feature.Controllers.Count > 0;
+        var applicationPartManager = new ApplicationPartManager();
+        applicationPartManager.ApplicationParts.Add(new AssemblyPart(assembly));
+        applicationPartManager.FeatureProviders.Add(new ControllerFeatureProvider());
+        var controllerFeature = new ControllerFeature();
+        applicationPartManager.PopulateFeature(controllerFeature);
+        return controllerFeature.Controllers.Count > 0;
     }
 
     private void OnPluginLoaded(object? sender, PluginEventArgs e) => Add(e.Plugin.Key);
@@ -133,34 +133,34 @@ internal sealed partial class PluginControllerManager : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void Add(string pluginKey)
     {
-        Assembly? added = null;
+        Assembly? addedAssembly = null;
         try
         {
-            var services = _host.GetPluginServices(pluginKey);
-            if (services.GetService<PluginInfo>()?.Assembly is not { } assembly || !HasControllers(assembly))
+            var serviceProvider = _pluginHost.GetPluginServices(pluginKey);
+            if (serviceProvider.GetService<PluginInfo>()?.Assembly is not { } assembly || !HasControllers(assembly))
             {
                 return;
             }
 
-            lock (_partsGate)
+            lock (_partsGateLock)
             {
-                lock (_gate)
+                lock (_gateLock)
                 {
-                    if (!_plugins.TryAdd(assembly, new PluginRequests(pluginKey, services)))
+                    if (!_plugins.TryAdd(assembly, new PluginRequests(pluginKey, serviceProvider)))
                     {
                         return;
                     }
                 }
 
-                added = assembly;
-                _parts.ApplicationParts.Add(new AssemblyPart(assembly));
-                _changes.NotifyChanged();
+                addedAssembly = assembly;
+                _applicationPartManager.ApplicationParts.Add(new AssemblyPart(assembly));
+                _pluginActionDescriptorChangeProvider.NotifyChanged();
             }
 
             // Attach adds the plug-ins it found outside the host's lock; one of them may have been
             // unloaded in the meantime, before its entry existed. The host's lock orders this check
             // after such an unload.
-            if (!_host.IsLoaded(pluginKey) || !ReferenceEquals(_host.GetPluginServices(pluginKey), services))
+            if (!_pluginHost.IsLoaded(pluginKey) || !ReferenceEquals(_pluginHost.GetPluginServices(pluginKey), serviceProvider))
             {
                 Remove(pluginKey);
             }
@@ -168,13 +168,13 @@ internal sealed partial class PluginControllerManager : IDisposable
         catch (Exception ex)
         {
             // The plug-in stays loaded; failing here would break loading the plug-ins after it.
-            if (added is not null)
+            if (addedAssembly is not null)
             {
-                Detach(added);
+                Detach(addedAssembly);
             }
 
             // A plug-in that was unloaded while it was added is no error.
-            if (_host.IsLoaded(pluginKey))
+            if (_pluginHost.IsLoaded(pluginKey))
             {
                 LogAddFailed(_logger, ex, pluginKey);
             }
@@ -189,18 +189,18 @@ internal sealed partial class PluginControllerManager : IDisposable
     private void Remove(string pluginKey)
     {
         Assembly? assembly;
-        lock (_gate)
+        lock (_gateLock)
         {
             assembly = _plugins.FirstOrDefault(p => p.Value.PluginKey == pluginKey).Key;
         }
 
-        if (assembly is null || Detach(assembly) is not { } plugin)
+        if (assembly is null || Detach(assembly) is not { } pluginRequests)
         {
             return;
         }
 
-        var drained = plugin.InFlight.Drain(_options.DrainTimeout);
-        _cleanup.AfterUnload(pluginKey, plugin.InFlight, drained, _options.DrainTimeout);
+        var drained = pluginRequests.InFlight.Drain(_pluginControllerOptions.DrainTimeout);
+        _pluginCacheCleanup.AfterUnload(pluginKey, pluginRequests.InFlight, drained, _pluginControllerOptions.DrainTimeout);
     }
 
     /// <summary>
@@ -211,9 +211,9 @@ internal sealed partial class PluginControllerManager : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     private PluginRequests? Detach(Assembly assembly)
     {
-        lock (_partsGate)
+        lock (_partsGateLock)
         {
-            lock (_gate)
+            lock (_gateLock)
             {
                 if (!_plugins.ContainsKey(assembly))
                 {
@@ -223,56 +223,56 @@ internal sealed partial class PluginControllerManager : IDisposable
 
             // The part goes first: if MVC rebuilds in between (dotnet watch), the controllers must not
             // be mapped again without the entry that counts their requests for the drain
-            foreach (var part in _parts.ApplicationParts.OfType<AssemblyPart>().Where(p => p.Assembly == assembly).ToList())
+            foreach (var assemblyPart in _applicationPartManager.ApplicationParts.OfType<AssemblyPart>().Where(p => p.Assembly == assembly).ToList())
             {
-                _parts.ApplicationParts.Remove(part);
+                _applicationPartManager.ApplicationParts.Remove(assemblyPart);
             }
 
-            PluginRequests? plugin;
-            lock (_gate)
+            PluginRequests? pluginRequests;
+            lock (_gateLock)
             {
-                _plugins.Remove(assembly, out plugin);
+                _plugins.Remove(assembly, out pluginRequests);
             }
 
-            _cleanup.Step("NotifyChanged", _changes.NotifyChanged);
-            return plugin;
+            _pluginCacheCleanup.Step("NotifyChanged", _pluginActionDescriptorChangeProvider.NotifyChanged);
+            return pluginRequests;
         }
     }
 
     /// <summary>The convention on MVC's endpoints: applies to the endpoints of plug-in controllers only.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void Apply(EndpointBuilder builder)
+    private void Apply(EndpointBuilder endpointBuilder)
     {
-        var action = builder.Metadata.OfType<ControllerActionDescriptor>().FirstOrDefault();
-        PluginRequests? plugin = null;
-        lock (_gate)
+        var controllerActionDescriptor = endpointBuilder.Metadata.OfType<ControllerActionDescriptor>().FirstOrDefault();
+        PluginRequests? pluginRequests = null;
+        lock (_gateLock)
         {
-            if (action is not null)
+            if (controllerActionDescriptor is not null)
             {
-                _plugins.TryGetValue(action.ControllerTypeInfo.Assembly, out plugin);
+                _plugins.TryGetValue(controllerActionDescriptor.ControllerTypeInfo.Assembly, out pluginRequests);
             }
         }
 
-        if (plugin is null)
+        if (pluginRequests is null)
         {
             return;
         }
 
-        builder.Metadata.Add(new PluginEndpointMetadata(plugin.PluginKey));
-        Conventions.Apply(builder);
-        if (builder.RequestDelegate is { } inner)
+        endpointBuilder.Metadata.Add(new PluginEndpointMetadata(pluginRequests.PluginKey));
+        Conventions.Apply(endpointBuilder);
+        if (endpointBuilder.RequestDelegate is { } inner)
         {
-            var template = (builder as RouteEndpointBuilder)?.RoutePattern.RawText ?? action!.AttributeRouteInfo?.Template ?? string.Empty;
-            builder.RequestDelegate = PluginRequestHandler.Wrap(inner, plugin, template, builder.DisplayName);
+            var template = (endpointBuilder as RouteEndpointBuilder)?.RoutePattern.RawText ?? controllerActionDescriptor!.AttributeRouteInfo?.Template ?? string.Empty;
+            endpointBuilder.RequestDelegate = PluginRequestHandler.Wrap(inner, pluginRequests, template, endpointBuilder.DisplayName);
         }
     }
 
     /// <summary>The finally convention on MVC's endpoints: applies to the endpoints of plug-in controllers only.</summary>
-    private void ApplyFinally(EndpointBuilder builder)
+    private void ApplyFinally(EndpointBuilder endpointBuilder)
     {
-        if (builder.Metadata.OfType<PluginEndpointMetadata>().Any())
+        if (endpointBuilder.Metadata.OfType<PluginEndpointMetadata>().Any())
         {
-            Conventions.ApplyFinally(builder);
+            Conventions.ApplyFinally(endpointBuilder);
         }
     }
 

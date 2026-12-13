@@ -12,22 +12,22 @@ public sealed class LoadingTests
     [Fact]
     public void Plugin_uses_interface_of_other_plugin_directly()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
 
-        host.LoadAll(sandbox.Root);
+        pluginHost.LoadAll(pluginSandbox.Root);
 
-        Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
+        Assert.Equal("HELLO, WORLD!", TestHost.Shout(pluginHost, "World"));
     }
 
     /// <summary>The contract assembly is loaded once, by the plug-in that exports it.</summary>
     [Fact]
     public void Contract_assembly_exists_only_once_in_the_exporting_context()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
-        TestHost.Shout(host, "x");
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        TestHost.Shout(pluginHost, "x");
 
         var owners = AssemblyLoadContext.All
             .Where(c => c.Assemblies.Any(a => a.GetName().Name == "Greeter.Contracts"))
@@ -41,23 +41,23 @@ public sealed class LoadingTests
     [Fact]
     public void LoadAll_loads_dependencies_first()
     {
-        using var sandbox = new PluginSandbox("Shouter", "Greeter");
-        using var host = TestHost.Create();
+        using var pluginSandbox = new PluginSandbox("Shouter", "Greeter");
+        using var pluginHost = TestHost.Create();
 
-        var loaded = host.LoadAll(sandbox.Root);
+        var loaded = pluginHost.LoadAll(pluginSandbox.Root);
 
         Assert.Equal(["Greeter", "Shouter"], loaded.Select(p => p.Key));
-        Assert.Equal(["Greeter", "Shouter"], host.Plugins.Select(p => p.Key));
+        Assert.Equal(["Greeter", "Shouter"], pluginHost.Plugins.Select(p => p.Key));
     }
 
     /// <summary>Loading a plug-in whose dependency is not loaded fails with a clear message.</summary>
     [Fact]
     public void Loading_fails_when_dependency_is_missing()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
 
-        var ex = Assert.Throws<PluginException>(() => host.Load(sandbox["Shouter"]));
+        var ex = Assert.Throws<PluginException>(() => pluginHost.Load(pluginSandbox["Shouter"]));
         Assert.Contains("Greeter.Contracts", ex.Message, StringComparison.Ordinal);
     }
 
@@ -65,32 +65,32 @@ public sealed class LoadingTests
     [Fact]
     public void Plugin_files_are_not_locked_while_loaded()
     {
-        using var sandbox = new PluginSandbox("Greeter");
-        using var host = TestHost.Create();
-        host.Load(sandbox["Greeter"]);
+        using var pluginSandbox = new PluginSandbox("Greeter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.Load(pluginSandbox["Greeter"]);
 
         // Loaded from memory, not mapped from the file. Only Windows would refuse the delete otherwise.
-        Assert.Equal("", MainAssemblyLocation(host, "Greeter"));
-        File.Delete(Path.Combine(sandbox["Greeter"], "Greeter.dll"));
+        Assert.Equal("", MainAssemblyLocation(pluginHost, "Greeter"));
+        File.Delete(Path.Combine(pluginSandbox["Greeter"], "Greeter.dll"));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string MainAssemblyLocation(PluginHost host, string pluginKey)
-        => host.GetPluginServices(pluginKey).GetRequiredService<PluginInfo>().Assembly!.Location;
+    private static string MainAssemblyLocation(PluginHost pluginHost, string pluginKey)
+        => pluginHost.GetPluginServices(pluginKey).GetRequiredService<PluginInfo>().Assembly!.Location;
 
     /// <summary>The host raises events when plug-ins are loaded and unloaded.</summary>
     [Fact]
     public void Host_raises_load_and_unload_events()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
         var events = new List<string>();
-        host.PluginLoaded += (_, e) => events.Add("loaded " + e.Plugin.Key);
-        host.PluginUnloading += (_, e) => events.Add("unloading " + e.Plugin.Key);
-        host.PluginUnloaded += (_, e) => events.Add("unloaded " + e.Plugin.Key);
+        pluginHost.PluginLoaded += (_, e) => events.Add("loaded " + e.Plugin.Key);
+        pluginHost.PluginUnloading += (_, e) => events.Add("unloading " + e.Plugin.Key);
+        pluginHost.PluginUnloaded += (_, e) => events.Add("unloaded " + e.Plugin.Key);
 
-        host.LoadAll(sandbox.Root);
-        host.Unload("Greeter");
+        pluginHost.LoadAll(pluginSandbox.Root);
+        pluginHost.Unload("Greeter");
 
         Assert.Equal(
             ["loaded Greeter", "loaded Shouter", "unloading Shouter", "unloaded Shouter", "unloading Greeter", "unloaded Greeter"],

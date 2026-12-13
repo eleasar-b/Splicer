@@ -13,12 +13,12 @@ public sealed class FrameworkCacheTargetTests
     [Fact]
     public async Task All_cache_targets_resolve()
     {
-        using var sandbox = new PluginSandbox("TodoApi");
-        await using var web = await WebTestHost.StartAsync();
-        web.Plugins.Load(sandbox["TodoApi"]);
-        Assert.Equal(200, (await web.GetAsync("/api/todoapi/todos")).Status); // fills the caches
+        using var pluginSandbox = new PluginSandbox("TodoApi");
+        await using var webTestHost = await WebTestHost.StartAsync();
+        webTestHost.Plugins.Load(pluginSandbox["TodoApi"]);
+        Assert.Equal(200, (await webTestHost.GetAsync("/api/todoapi/todos")).Status); // fills the caches
 
         Assert.Empty(FrameworkCaches.MissingTargets());
-        Assert.Empty(new MvcCaches(web.Services).MissingTargets());
+        Assert.Empty(new MvcCaches(webTestHost.Services).MissingTargets());
     }
 }

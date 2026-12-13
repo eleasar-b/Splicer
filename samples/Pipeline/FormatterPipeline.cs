@@ -11,7 +11,7 @@ namespace EByte.Splicer.Samples.Pipeline;
 internal sealed class FormatterPipeline : IPipeline
 {
     private readonly IExtensions<IFormatter> _formatters;
-    private readonly Lock _gate = new();
+    private readonly Lock _gateLock = new();
     private readonly List<string> _changes = [];
     private IReadOnlyList<IFormatter>? _kept;
 
@@ -28,7 +28,7 @@ internal sealed class FormatterPipeline : IPipeline
     {
         get
         {
-            lock (_gate)
+            lock (_gateLock)
             {
                 return [.. _changes];
             }
@@ -46,7 +46,7 @@ internal sealed class FormatterPipeline : IPipeline
 
     private void OnChanged(object? sender, ExtensionsChangedEventArgs e)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
             _changes.Add($"{e.Change} {e.PluginKey}");
         }

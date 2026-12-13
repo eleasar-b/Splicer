@@ -11,20 +11,20 @@ internal sealed class WebTestHost : IAsyncDisposable
     /// <summary>The time a test waits for plug-ins to be collected.</summary>
     public static readonly TimeSpan CollectionTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly WebApplication _app;
+    private readonly WebApplication _webApplication;
 
-    private WebTestHost(WebApplication app)
+    private WebTestHost(WebApplication webApplication)
     {
-        _app = app;
-        Plugins = app.Services.GetRequiredService<PluginHost>();
-        Client = app.GetTestClient();
+        _webApplication = webApplication;
+        Plugins = webApplication.Services.GetRequiredService<PluginHost>();
+        Client = webApplication.GetTestClient();
     }
 
     /// <summary>Gets the application's plug-in host.</summary>
     public PluginHost Plugins { get; }
 
     /// <summary>Gets the application's service provider.</summary>
-    public IServiceProvider Services => _app.Services;
+    public IServiceProvider Services => _webApplication.Services;
 
     /// <summary>Gets a client that sends requests to the test server.</summary>
     public HttpClient Client { get; }
@@ -39,18 +39,18 @@ internal sealed class WebTestHost : IAsyncDisposable
         Action<IEndpointConventionBuilder>? configureEndpoints = null,
         Action<PluginHost>? beforeMap = null)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
-        builder.Services.AddSplicer(o => o.SharedAssemblies.Add("HostContracts")).AddPluginControllers(configureOptions);
+        var webApplicationBuilder = WebApplication.CreateBuilder();
+        webApplicationBuilder.WebHost.UseTestServer();
+        webApplicationBuilder.Services.AddSplicer(o => o.SharedAssemblies.Add("HostContracts")).AddPluginControllers(configureOptions);
 
-        var app = builder.Build();
-        beforeMap?.Invoke(app.Services.GetRequiredService<PluginHost>());
-        var conventions = app.MapPluginControllers();
-        configureEndpoints?.Invoke(conventions);
-        app.MapPluginStaticFiles();
-        app.MapGet("/host", () => "host");
-        await app.StartAsync();
-        return new WebTestHost(app);
+        var webApplication = webApplicationBuilder.Build();
+        beforeMap?.Invoke(webApplication.Services.GetRequiredService<PluginHost>());
+        var endpointConventionBuilder = webApplication.MapPluginControllers();
+        configureEndpoints?.Invoke(endpointConventionBuilder);
+        webApplication.MapPluginStaticFiles();
+        webApplication.MapGet("/host", () => "host");
+        await webApplication.StartAsync();
+        return new WebTestHost(webApplication);
     }
 
     /// <summary>Sends a GET request and returns the status code and body.</summary>
@@ -58,15 +58,15 @@ internal sealed class WebTestHost : IAsyncDisposable
     /// <returns>The status code and the body.</returns>
     public async Task<(int Status, string Body)> GetAsync(string path)
     {
-        using var response = await Client.GetAsync(new Uri(path, UriKind.Relative));
-        return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+        using var httpResponseMessage = await Client.GetAsync(new Uri(path, UriKind.Relative));
+        return ((int)httpResponseMessage.StatusCode, await httpResponseMessage.Content.ReadAsStringAsync());
     }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();
-        await _app.StopAsync();
-        await _app.DisposeAsync();
+        await _webApplication.StopAsync();
+        await _webApplication.DisposeAsync();
     }
 }

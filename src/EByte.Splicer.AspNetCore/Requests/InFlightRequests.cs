@@ -3,7 +3,7 @@ namespace EByte.Splicer.AspNetCore.Requests;
 /// <summary>Counts the requests that are running in one plug-in's endpoints and waits for them to end.</summary>
 internal sealed class InFlightRequests
 {
-    private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _drainedTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _count;
     private int _closed;
 
@@ -11,7 +11,7 @@ internal sealed class InFlightRequests
     public int Count => Volatile.Read(ref _count);
 
     /// <summary>Gets a task that completes once <see cref="Drain"/> was called and no request is running any more.</summary>
-    public Task Drained => _drained.Task;
+    public Task Drained => _drainedTaskCompletionSource.Task;
 
     /// <summary>Registers a request, unless the plug-in is being unloaded.</summary>
     /// <returns>True if the request may run; then <see cref="Exit"/> must be called when it ends.</returns>
@@ -34,7 +34,7 @@ internal sealed class InFlightRequests
     {
         if (Interlocked.Decrement(ref _count) == 0 && Volatile.Read(ref _closed) == 1)
         {
-            _drained.TrySetResult();
+            _drainedTaskCompletionSource.TrySetResult();
         }
     }
 
@@ -46,9 +46,9 @@ internal sealed class InFlightRequests
         Interlocked.Exchange(ref _closed, 1);
         if (Volatile.Read(ref _count) == 0)
         {
-            _drained.TrySetResult();
+            _drainedTaskCompletionSource.TrySetResult();
         }
 
-        return _drained.Task.Wait(timeout);
+        return _drainedTaskCompletionSource.Task.Wait(timeout);
     }
 }

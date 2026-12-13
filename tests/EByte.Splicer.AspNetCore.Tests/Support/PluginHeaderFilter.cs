@@ -9,13 +9,13 @@ internal static class PluginHeaderFilter
     public const string HeaderName = "X-Plugin";
 
     /// <summary>Adds the header and runs the endpoint.</summary>
-    /// <param name="context">The invocation context.</param>
+    /// <param name="endpointFilterInvocationContext">The invocation context.</param>
     /// <param name="next">The endpoint.</param>
     /// <returns>The endpoint's result.</returns>
-    public static ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    public static ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext endpointFilterInvocationContext, EndpointFilterDelegate next)
     {
-        var plugin = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<PluginEndpointMetadata>();
-        context.HttpContext.Response.Headers[HeaderName] = plugin?.PluginKey ?? "none";
-        return next(context);
+        var pluginEndpointMetadata = endpointFilterInvocationContext.HttpContext.GetEndpoint()?.Metadata.GetMetadata<PluginEndpointMetadata>();
+        endpointFilterInvocationContext.HttpContext.Response.Headers[HeaderName] = pluginEndpointMetadata?.PluginKey ?? "none";
+        return next(endpointFilterInvocationContext);
     }
 }

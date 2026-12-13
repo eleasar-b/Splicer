@@ -11,7 +11,7 @@ namespace EByte.Splicer.Extensions;
 /// <param name="resolve">Returns all current implementations of a service type, in load order.</param>
 internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolve)
 {
-    private readonly Lock _gate = new();
+    private readonly Lock _gateLock = new();
     private readonly List<IExtensionSubscriber> _subscribers = [];
 
     /// <summary>Gets all current implementations of <typeparamref name="T"/>.</summary>
@@ -49,42 +49,42 @@ internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolv
            || (type.IsConstructedGenericType && type.GenericTypeArguments.Any(ComesFromPlugin));
 
     /// <summary>Starts sending notifications to a subscriber.</summary>
-    /// <param name="subscriber">The subscriber.</param>
-    public void Subscribe(IExtensionSubscriber subscriber)
+    /// <param name="extensionSubscriber">The subscriber.</param>
+    public void Subscribe(IExtensionSubscriber extensionSubscriber)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            _subscribers.Add(subscriber);
+            _subscribers.Add(extensionSubscriber);
         }
     }
 
     /// <summary>Stops sending notifications to a subscriber.</summary>
-    /// <param name="subscriber">The subscriber.</param>
-    public void Unsubscribe(IExtensionSubscriber subscriber)
+    /// <param name="extensionSubscriber">The subscriber.</param>
+    public void Unsubscribe(IExtensionSubscriber extensionSubscriber)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
-            _subscribers.Remove(subscriber);
+            _subscribers.Remove(extensionSubscriber);
         }
     }
 
     /// <summary>Notifies the subscribers of every extension point the plug-in implements.</summary>
-    /// <param name="plugin">The plug-in that was loaded or is being unloaded.</param>
-    /// <param name="change">What happened.</param>
+    /// <param name="loadedPlugin">The plug-in that was loaded or is being unloaded.</param>
+    /// <param name="extensionChange">What happened.</param>
     /// <returns>The exceptions the handlers threw.</returns>
-    public List<Exception> Notify(LoadedPlugin plugin, ExtensionChange change)
+    public List<Exception> Notify(LoadedPlugin loadedPlugin, ExtensionChange extensionChange)
     {
         List<IExtensionSubscriber> affected;
-        lock (_gate)
+        lock (_gateLock)
         {
-            affected = _subscribers.Where(s => plugin.Registers(s.ServiceType)).ToList();
+            affected = _subscribers.Where(s => loadedPlugin.Registers(s.ServiceType)).ToList();
         }
 
         var errors = new List<Exception>();
-        var args = new ExtensionsChangedEventArgs(plugin.Key, change);
-        foreach (var subscriber in affected)
+        var extensionsChangedEventArgs = new ExtensionsChangedEventArgs(loadedPlugin.Key, extensionChange);
+        foreach (var extensionSubscriber in affected)
         {
-            subscriber.Notify(args, errors);
+            extensionSubscriber.Notify(extensionsChangedEventArgs, errors);
         }
 
         return errors;

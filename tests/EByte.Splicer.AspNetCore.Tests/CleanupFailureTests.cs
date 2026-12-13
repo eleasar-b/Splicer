@@ -8,17 +8,17 @@ public sealed class CleanupFailureTests
     [Fact]
     public async Task Throwing_hot_reload_handler_does_not_stop_the_unload()
     {
-        using var sandbox = new PluginSandbox("TodoApi");
-        await using var web = await WebTestHost.StartAsync();
-        web.Plugins.Load(sandbox["TodoApi"]);
-        Assert.Equal(200, (await web.GetAsync("/api/todoapi/todos")).Status);
+        using var pluginSandbox = new PluginSandbox("TodoApi");
+        await using var webTestHost = await WebTestHost.StartAsync();
+        webTestHost.Plugins.Load(pluginSandbox["TodoApi"]);
+        Assert.Equal(200, (await webTestHost.GetAsync("/api/todoapi/todos")).Status);
         var calls = ThrowingUpdateHandler.Calls;
 
         ThrowingUpdateHandler.Throw = true;
-        UnloadResult result;
+        UnloadResult unloadResult;
         try
         {
-            result = web.Plugins.Unload("TodoApi");
+            unloadResult = webTestHost.Plugins.Unload("TodoApi");
         }
         finally
         {
@@ -26,9 +26,9 @@ public sealed class CleanupFailureTests
         }
 
         Assert.True(ThrowingUpdateHandler.Calls > calls, "The handler was not called.");
-        Assert.Empty(result.StopErrors);
-        Assert.False(web.Plugins.IsLoaded("TodoApi"));
-        Assert.Equal(404, (await web.GetAsync("/api/todoapi/todos")).Status);
-        await LeakAssert.CollectedAsync(result);
+        Assert.Empty(unloadResult.StopErrors);
+        Assert.False(webTestHost.Plugins.IsLoaded("TodoApi"));
+        Assert.Equal(404, (await webTestHost.GetAsync("/api/todoapi/todos")).Status);
+        await LeakAssert.CollectedAsync(unloadResult);
     }
 }

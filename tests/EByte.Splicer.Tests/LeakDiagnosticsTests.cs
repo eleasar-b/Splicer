@@ -15,15 +15,15 @@ public sealed class LeakDiagnosticsTests
     {
         try
         {
-            var (result, report) = UnloadLeaking("Leaky");
+            var (unloadResult, leakReport) = UnloadLeaking("Leaky");
 
-            var cause = Assert.Single(report.Causes);
-            Assert.Equal(LeakKind.EventHandler, cause.Kind);
-            Assert.Contains("Samples.HostContracts.HostEvents.Tick", cause.Description, StringComparison.Ordinal);
-            Assert.Contains("Leaky.LeakyPlugin.OnTick", cause.Description, StringComparison.Ordinal);
+            var leakCause = Assert.Single(leakReport.Causes);
+            Assert.Equal(LeakKind.EventHandler, leakCause.Kind);
+            Assert.Contains("Samples.HostContracts.HostEvents.Tick", leakCause.Description, StringComparison.Ordinal);
+            Assert.Contains("Leaky.LeakyPlugin.OnTick", leakCause.Description, StringComparison.Ordinal);
 
             HostEvents.ClearTick();
-            Assert.True(result.WaitForCollection(TestHost.CollectionTimeout), "The diagnosis itself must not keep the plug-in alive.");
+            Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout), "The diagnosis itself must not keep the plug-in alive.");
         }
         finally
         {
@@ -38,12 +38,12 @@ public sealed class LeakDiagnosticsTests
         HostEvents.ResetLeaks();
         try
         {
-            var (result, report) = UnloadLeaking("LeakyTimer");
+            var (unloadResult, leakReport) = UnloadLeaking("LeakyTimer");
 
-            Assert.Contains(report.Causes, c => c.Kind == LeakKind.Timer && c.Description.Contains("LeakyTimer.LeakyTimerPlugin", StringComparison.Ordinal));
+            Assert.Contains(leakReport.Causes, c => c.Kind == LeakKind.Timer && c.Description.Contains("LeakyTimer.LeakyTimerPlugin", StringComparison.Ordinal));
 
             HostEvents.ReleaseLeaks();
-            Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+            Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout));
         }
         finally
         {
@@ -58,13 +58,13 @@ public sealed class LeakDiagnosticsTests
         HostEvents.ResetLeaks();
         try
         {
-            var (result, report) = UnloadLeaking("LeakyThread");
+            var (unloadResult, leakReport) = UnloadLeaking("LeakyThread");
 
-            Assert.Empty(report.Causes);
-            Assert.Contains("thread", report.Summary, StringComparison.Ordinal);
+            Assert.Empty(leakReport.Causes);
+            Assert.Contains("thread", leakReport.Summary, StringComparison.Ordinal);
 
             HostEvents.ReleaseLeaks();
-            Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+            Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout));
         }
         finally
         {
@@ -76,82 +76,82 @@ public sealed class LeakDiagnosticsTests
     [Fact]
     public void Other_plugin_keeping_an_extension_is_reported()
     {
-        using var sandbox = new PluginSandbox("Formatting", "Pipeline", "UpperCase");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
-        KeepFormatters(host, keep: true);
+        using var pluginSandbox = new PluginSandbox("Formatting", "Pipeline", "UpperCase");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        KeepFormatters(pluginHost, keep: true);
 
-        var result = host.Unload("UpperCase");
-        Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
-        var report = Assert.Single(result.DiagnoseLeaks());
+        var unloadResult = pluginHost.Unload("UpperCase");
+        Assert.False(unloadResult.WaitForCollection(TimeSpan.FromSeconds(1)));
+        var leakReport = Assert.Single(unloadResult.DiagnoseLeaks());
 
-        var cause = Assert.Single(report.Causes);
-        Assert.Equal(LeakKind.OtherPlugin, cause.Kind);
-        Assert.Contains("'Pipeline'", cause.Description, StringComparison.Ordinal);
-        Assert.Contains("UpperCase.UpperCaseFormatter", cause.Path, StringComparison.Ordinal);
+        var leakCause = Assert.Single(leakReport.Causes);
+        Assert.Equal(LeakKind.OtherPlugin, leakCause.Kind);
+        Assert.Contains("'Pipeline'", leakCause.Description, StringComparison.Ordinal);
+        Assert.Contains("UpperCase.UpperCaseFormatter", leakCause.Path, StringComparison.Ordinal);
 
-        KeepFormatters(host, keep: false);
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+        KeepFormatters(pluginHost, keep: false);
+        Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout));
     }
 
     /// <summary>A host service holding a plug-in object is reported as such, not as one of the live plug-ins.</summary>
     [Fact]
     public void Host_service_keeping_a_plugin_object_is_reported()
     {
-        var holder = new LeakHolder();
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var provider = TestHost.CreateProvider(
-            s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello")).AddSingleton(holder),
+        var leakHolder = new LeakHolder();
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var serviceProvider = TestHost.CreateProvider(
+            s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello")).AddSingleton(leakHolder),
             o => o.ExposeHostService<LeakHolder>());
-        var host = provider.GetRequiredService<PluginHost>();
-        host.LoadAll(sandbox.Root);
-        KeepCommand(host, holder);
+        var pluginHost = serviceProvider.GetRequiredService<PluginHost>();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        KeepCommand(pluginHost, leakHolder);
 
-        var result = host.Unload("Shouter");
-        Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
-        var report = Assert.Single(result.DiagnoseLeaks());
+        var unloadResult = pluginHost.Unload("Shouter");
+        Assert.False(unloadResult.WaitForCollection(TimeSpan.FromSeconds(1)));
+        var leakReport = Assert.Single(unloadResult.DiagnoseLeaks());
 
-        Assert.Contains(report.Causes, c => c.Kind == LeakKind.HostService);
-        Assert.DoesNotContain(report.Causes, c => c.Kind == LeakKind.OtherPlugin);
-        holder.Items.Clear();
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+        Assert.Contains(leakReport.Causes, c => c.Kind == LeakKind.HostService);
+        Assert.DoesNotContain(leakReport.Causes, c => c.Kind == LeakKind.OtherPlugin);
+        leakHolder.Items.Clear();
+        Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout));
     }
 
     /// <summary>Nothing to report once everything has been collected.</summary>
     [Fact]
     public void Clean_unload_has_no_reports()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
 
-        var result = host.Unload("Greeter");
+        var unloadResult = pluginHost.Unload("Greeter");
 
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
-        Assert.Empty(result.DiagnoseLeaks());
+        Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout));
+        Assert.Empty(unloadResult.DiagnoseLeaks());
     }
 
     private static (UnloadResult Result, LeakReport Report) UnloadLeaking(string plugin)
     {
-        using var sandbox = new PluginSandbox(plugin);
-        using var host = TestHost.Create();
-        host.Load(sandbox[plugin]);
+        using var pluginSandbox = new PluginSandbox(plugin);
+        using var pluginHost = TestHost.Create();
+        pluginHost.Load(pluginSandbox[plugin]);
 
-        var result = host.Unload(plugin);
-        Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
-        var report = Assert.Single(result.DiagnoseLeaks());
-        Assert.Equal(plugin, report.PluginKey);
-        Assert.True(report.IsComplete, report.ToString());
-        return (result, report);
+        var unloadResult = pluginHost.Unload(plugin);
+        Assert.False(unloadResult.WaitForCollection(TimeSpan.FromSeconds(1)));
+        var leakReport = Assert.Single(unloadResult.DiagnoseLeaks());
+        Assert.Equal(plugin, leakReport.PluginKey);
+        Assert.True(leakReport.IsComplete, leakReport.ToString());
+        return (unloadResult, leakReport);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void KeepCommand(PluginHost host, LeakHolder holder) => holder.Items.Add(host.GetService<ICommand>()!);
+    private static void KeepCommand(PluginHost pluginHost, LeakHolder leakHolder) => leakHolder.Items.Add(pluginHost.GetService<ICommand>()!);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void KeepFormatters(PluginHost host, bool keep)
+    private static void KeepFormatters(PluginHost pluginHost, bool keep)
     {
-        var pipeline = host.GetService<IPipeline>()!;
+        var pipeline = pluginHost.GetService<IPipeline>()!;
         if (keep)
         {
             pipeline.KeepFormatters();

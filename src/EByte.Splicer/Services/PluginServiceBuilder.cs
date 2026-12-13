@@ -12,68 +12,68 @@ namespace EByte.Splicer.Services;
 /// </summary>
 internal sealed class PluginServiceBuilder
 {
-    private readonly IServiceProvider? _hostProvider;
+    private readonly IServiceProvider? _hostServiceProvider;
     private readonly IReadOnlyList<ServiceDescriptor> _hostDescriptors;
     private readonly IReadOnlyList<ServiceDescriptor> _allHostDescriptors;
-    private readonly ExtensionRegistry _extensions;
+    private readonly ExtensionRegistry _extensionRegistry;
     private readonly Dictionary<Type, List<object?>> _hostSingletons = [];
 
     /// <summary>Initializes a new instance.</summary>
-    /// <param name="hostProvider">The host's provider, or null if the host has no services.</param>
+    /// <param name="hostServiceProvider">The host's provider, or null if the host has no services.</param>
     /// <param name="hostServices">The host's registrations, needed because a provider cannot be enumerated.</param>
-    /// <param name="options">Decides which host services are exposed.</param>
+    /// <param name="splicerOptions">Decides which host services are exposed.</param>
     /// <param name="sharedAssemblies">Assemblies shared by host and plug-ins.</param>
-    /// <param name="extensions">Provides <see cref="IExtensions{T}"/> to plug-ins.</param>
+    /// <param name="extensionRegistry">Provides <see cref="IExtensions{T}"/> to plug-ins.</param>
     public PluginServiceBuilder(
-        IServiceProvider? hostProvider,
+        IServiceProvider? hostServiceProvider,
         IEnumerable<ServiceDescriptor>? hostServices,
-        SplicerOptions options,
+        SplicerOptions splicerOptions,
         IReadOnlySet<string> sharedAssemblies,
-        ExtensionRegistry extensions)
+        ExtensionRegistry extensionRegistry)
     {
-        _hostProvider = hostProvider;
-        _extensions = extensions;
-        _allHostDescriptors = hostProvider is null || hostServices is null ? [] : hostServices.ToList();
-        _hostDescriptors = Exposed(_allHostDescriptors, options, sharedAssemblies);
+        _hostServiceProvider = hostServiceProvider;
+        _extensionRegistry = extensionRegistry;
+        _allHostDescriptors = hostServiceProvider is null || hostServices is null ? [] : hostServices.ToList();
+        _hostDescriptors = Exposed(_allHostDescriptors, splicerOptions, sharedAssemblies);
         CreateHostSingletons();
     }
 
     /// <summary>Lets the plug-in register its services and builds its provider.</summary>
-    /// <param name="plugin">The plug-in being loaded.</param>
-    /// <param name="instance">The plug-in's entry point.</param>
+    /// <param name="pluginDescriptor">The plug-in being loaded.</param>
+    /// <param name="plugin">The plug-in's entry point.</param>
     /// <param name="dependencies">The loaded plug-ins it depends on.</param>
     /// <param name="ownDescriptors">Receives the registrations the plug-in made itself.</param>
     /// <param name="allDescriptors">Receives all registrations of the plug-in's container, in order.</param>
     /// <returns>The plug-in's own service provider.</returns>
     public ServiceProvider Build(
-        PluginDescriptor plugin,
-        IPlugin instance,
+        PluginDescriptor pluginDescriptor,
+        IPlugin plugin,
         IReadOnlyList<LoadedPlugin> dependencies,
         out IReadOnlyList<ServiceDescriptor> ownDescriptors,
         out IReadOnlyList<ServiceDescriptor> allDescriptors)
     {
-        var services = new ServiceCollection();
-        AddHostServices(services);
-        foreach (var dependency in Transitive(dependencies))
+        var serviceCollection = new ServiceCollection();
+        AddHostServices(serviceCollection);
+        foreach (var dependencyLoadedPlugin in Transitive(dependencies))
         {
-            AddExportedServices(services, dependency);
+            AddExportedServices(serviceCollection, dependencyLoadedPlugin);
         }
 
-        services.AddSingleton(new PluginInfo(plugin.Id, plugin.Key, plugin.Directory)
+        serviceCollection.AddSingleton(new PluginInfo(pluginDescriptor.Id, pluginDescriptor.Key, pluginDescriptor.Directory)
         {
-            Assembly = plugin.IsContractPackage ? null : instance.GetType().Assembly,
+            Assembly = pluginDescriptor.IsContractPackage ? null : plugin.GetType().Assembly,
         });
-        services.AddSingleton(_extensions);
-        services.AddSingleton(typeof(IExtensions<>), typeof(ExtensionSet<>));
-        services.AddTransient<ForwardedScope>();
+        serviceCollection.AddSingleton(_extensionRegistry);
+        serviceCollection.AddSingleton(typeof(IExtensions<>), typeof(ExtensionSet<>));
+        serviceCollection.AddTransient<ForwardedScope>();
 
         // By reference, not by position: ConfigureServices may also remove registrations.
-        var existing = new HashSet<ServiceDescriptor>(services, ReferenceEqualityComparer.Instance);
-        instance.ConfigureServices(services);
-        ownDescriptors = services.Where(d => !existing.Contains(d)).ToList();
-        allDescriptors = services.ToList();
+        var existing = new HashSet<ServiceDescriptor>(serviceCollection, ReferenceEqualityComparer.Instance);
+        plugin.ConfigureServices(serviceCollection);
+        ownDescriptors = serviceCollection.Where(d => !existing.Contains(d)).ToList();
+        allDescriptors = serviceCollection.ToList();
 
-        return services.BuildServiceProvider(new ServiceProviderOptions
+        return serviceCollection.BuildServiceProvider(new ServiceProviderOptions
         {
             ValidateOnBuild = true,
             ValidateScopes = true,
@@ -95,7 +95,7 @@ internal sealed class PluginServiceBuilder
         {
             try
             {
-                if (SnapshotSingletons(_hostProvider!, type, ServicePositions.Matching(_allHostDescriptors, type)) is { } instances)
+                if (SnapshotSingletons(_hostServiceProvider!, type, ServicePositions.Matching(_allHostDescriptors, type)) is { } instances)
                 {
                     _hostSingletons[type] = instances;
                 }
@@ -111,17 +111,17 @@ internal sealed class PluginServiceBuilder
     {
         var seen = new HashSet<LoadedPlugin>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<LoadedPlugin>(direct);
-        while (stack.TryPop(out var plugin))
+        while (stack.TryPop(out var loadedPlugin))
         {
-            if (!seen.Add(plugin))
+            if (!seen.Add(loadedPlugin))
             {
                 continue;
             }
 
-            yield return plugin;
-            foreach (var dependency in plugin.Dependencies)
+            yield return loadedPlugin;
+            foreach (var dependencyLoadedPlugin in loadedPlugin.Dependencies)
             {
-                stack.Push(dependency);
+                stack.Push(dependencyLoadedPlugin);
             }
         }
     }
@@ -133,20 +133,20 @@ internal sealed class PluginServiceBuilder
     /// </summary>
     private void AddHostServices(IServiceCollection services)
     {
-        if (_hostProvider is null)
+        if (_hostServiceProvider is null)
         {
             return;
         }
 
-        foreach (var openGeneric in _hostDescriptors.Where(d => d.ServiceType.IsGenericTypeDefinition))
+        foreach (var openGenericServiceDescriptor in _hostDescriptors.Where(d => d.ServiceType.IsGenericTypeDefinition))
         {
-            services.Add(openGeneric);
+            services.Add(openGenericServiceDescriptor);
         }
 
         foreach (var group in _hostDescriptors.Where(d => !d.ServiceType.IsGenericTypeDefinition).GroupBy(d => d.ServiceType))
         {
             var snapshot = _hostSingletons.GetValueOrDefault(group.Key);
-            AddForwarders(services, group.Key, group.ToList(), _allHostDescriptors, _hostProvider, snapshot);
+            AddForwarders(services, group.Key, group.ToList(), _allHostDescriptors, _hostServiceProvider, snapshot);
         }
     }
 
@@ -154,14 +154,14 @@ internal sealed class PluginServiceBuilder
     /// Makes a dependency's services visible if their service type lives in an assembly the
     /// dependency exports. Calls go straight to the dependency's instances; no proxies, no RPC.
     /// </summary>
-    private static void AddExportedServices(IServiceCollection services, LoadedPlugin dependency)
+    private static void AddExportedServices(IServiceCollection services, LoadedPlugin dependencyLoadedPlugin)
     {
-        var exported = ForwardableGroups(dependency.OwnDescriptors)
-            .Where(g => dependency.Descriptor.ExportsAssembly(g.Key.Assembly.GetName().Name!));
+        var exported = ForwardableGroups(dependencyLoadedPlugin.OwnDescriptors)
+            .Where(g => dependencyLoadedPlugin.Descriptor.ExportsAssembly(g.Key.Assembly.GetName().Name!));
 
         foreach (var group in exported)
         {
-            AddForwarders(services, group.Key, group.ToList(), dependency.AllDescriptors, dependency.Services);
+            AddForwarders(services, group.Key, group.ToList(), dependencyLoadedPlugin.AllDescriptors, dependencyLoadedPlugin.Services);
         }
     }
 
@@ -180,13 +180,13 @@ internal sealed class PluginServiceBuilder
         Type serviceType,
         List<ServiceDescriptor> sources,
         IReadOnlyList<ServiceDescriptor> allSourceDescriptors,
-        IServiceProvider source,
+        IServiceProvider sourceServiceProvider,
         List<object?>? singletons = null)
     {
         var matching = ServicePositions.Matching(allSourceDescriptors, serviceType);
         if (singletons is null && sources.Any(d => d.Lifetime == ServiceLifetime.Singleton && d.ImplementationInstance is null))
         {
-            singletons = SnapshotSingletons(source, serviceType, matching);
+            singletons = SnapshotSingletons(sourceServiceProvider, serviceType, matching);
             if (singletons is null)
             {
                 Trace.TraceWarning($"Splicer: '{serviceType}' is not forwarded: its registrations do not match the instances the container returns.");
@@ -194,15 +194,15 @@ internal sealed class PluginServiceBuilder
             }
         }
 
-        foreach (var registration in sources)
+        foreach (var registrationServiceDescriptor in sources)
         {
-            if (registration.Lifetime == ServiceLifetime.Singleton)
+            if (registrationServiceDescriptor.Lifetime == ServiceLifetime.Singleton)
             {
-                services.AddSingleton(serviceType, registration.ImplementationInstance ?? singletons![matching.IndexOf(registration)]!);
+                services.AddSingleton(serviceType, registrationServiceDescriptor.ImplementationInstance ?? singletons![matching.IndexOf(registrationServiceDescriptor)]!);
             }
             else
             {
-                services.AddTransient(serviceType, sp => ForwardedScope.Create(sp, source, registration));
+                services.AddTransient(serviceType, sp => ForwardedScope.Create(sp, sourceServiceProvider, registrationServiceDescriptor));
             }
         }
     }
@@ -212,21 +212,21 @@ internal sealed class PluginServiceBuilder
     /// for the type too, this happens in a scope that is disposed again, so the source's root
     /// provider does not keep the transients created along the way, and scoped ones resolve at all.
     /// </summary>
-    private static List<object?>? SnapshotSingletons(IServiceProvider source, Type serviceType, List<ServiceDescriptor> matching)
+    private static List<object?>? SnapshotSingletons(IServiceProvider sourceServiceProvider, Type serviceType, List<ServiceDescriptor> matching)
     {
         if (matching.All(d => d.Lifetime == ServiceLifetime.Singleton))
         {
-            return ServicePositions.Resolve(source, serviceType, matching);
+            return ServicePositions.Resolve(sourceServiceProvider, serviceType, matching);
         }
 
-        var scope = source.CreateAsyncScope();
+        var asyncServiceScope = sourceServiceProvider.CreateAsyncScope();
         try
         {
-            return ServicePositions.Resolve(scope.ServiceProvider, serviceType, matching);
+            return ServicePositions.Resolve(asyncServiceScope.ServiceProvider, serviceType, matching);
         }
         finally
         {
-            AsyncDisposal.Wait(scope);
+            AsyncDisposal.Wait(asyncServiceScope);
         }
     }
 
@@ -241,11 +241,11 @@ internal sealed class PluginServiceBuilder
             .GroupBy(d => d.ServiceType)
             .Where(g => g.All(d => d.Lifetime != ServiceLifetime.Scoped));
 
-    private static List<ServiceDescriptor> Exposed(IReadOnlyList<ServiceDescriptor> hostServices, SplicerOptions options, IReadOnlySet<string> sharedAssemblies)
+    private static List<ServiceDescriptor> Exposed(IReadOnlyList<ServiceDescriptor> hostServices, SplicerOptions splicerOptions, IReadOnlySet<string> sharedAssemblies)
     {
         bool IsExposedType(Type type)
             => type != typeof(PluginHost)
-               && (options.ExposedHostServices.Contains(type) || sharedAssemblies.Contains(type.Assembly.GetName().Name!));
+               && (splicerOptions.ExposedHostServices.Contains(type) || sharedAssemblies.Contains(type.Assembly.GetName().Name!));
 
         // Open generics can only be re-registered by implementation type, not by factory or instance.
         var openGenerics = hostServices.Where(d =>

@@ -10,16 +10,16 @@ public sealed class UnloadTests
     [Fact]
     public void Unloading_a_dependency_cascades_and_frees_all_assemblies()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
-        Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        Assert.Equal("HELLO, WORLD!", TestHost.Shout(pluginHost, "World"));
 
-        var result = host.Unload("Greeter");
+        var unloadResult = pluginHost.Unload("Greeter");
 
-        Assert.Equal(["Shouter", "Greeter"], result.UnloadedPlugins);
-        Assert.Empty(host.Plugins);
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout), "Still in memory: " + string.Join(", ", result.StillAlive));
+        Assert.Equal(["Shouter", "Greeter"], unloadResult.UnloadedPlugins);
+        Assert.Empty(pluginHost.Plugins);
+        Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout), "Still in memory: " + string.Join(", ", unloadResult.StillAlive));
         Assert.False(TestHost.IsAssemblyLoaded("Greeter"));
         Assert.False(TestHost.IsAssemblyLoaded("Greeter.Contracts"));
         Assert.False(TestHost.IsAssemblyLoaded("Shouter"));
@@ -29,16 +29,16 @@ public sealed class UnloadTests
     [Fact]
     public void Unloading_a_dependent_keeps_its_dependency()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
-        TestHost.Shout(host, "x");
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        TestHost.Shout(pluginHost, "x");
 
-        var result = host.Unload("Shouter");
+        var unloadResult = pluginHost.Unload("Shouter");
 
-        Assert.Equal(["Shouter"], result.UnloadedPlugins);
-        Assert.True(host.IsLoaded("Greeter"));
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+        Assert.Equal(["Shouter"], unloadResult.UnloadedPlugins);
+        Assert.True(pluginHost.IsLoaded("Greeter"));
+        Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout));
         Assert.False(TestHost.IsAssemblyLoaded("Shouter"));
     }
 
@@ -46,14 +46,14 @@ public sealed class UnloadTests
     [Fact]
     public void Plugins_can_be_reloaded_after_unload()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
 
         for (var round = 0; round < 3; round++)
         {
-            host.LoadAll(sandbox.Root);
-            Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
-            Assert.True(host.Unload("Greeter").WaitForCollection(TestHost.CollectionTimeout), $"Round {round}");
+            pluginHost.LoadAll(pluginSandbox.Root);
+            Assert.Equal("HELLO, WORLD!", TestHost.Shout(pluginHost, "World"));
+            Assert.True(pluginHost.Unload("Greeter").WaitForCollection(TestHost.CollectionTimeout), $"Round {round}");
         }
     }
 
@@ -61,19 +61,19 @@ public sealed class UnloadTests
     [Fact]
     public void Leaking_plugin_is_reported_as_still_alive()
     {
-        using var sandbox = new PluginSandbox("Leaky");
-        using var host = TestHost.Create();
-        host.Load(sandbox["Leaky"]);
+        using var pluginSandbox = new PluginSandbox("Leaky");
+        using var pluginHost = TestHost.Create();
+        pluginHost.Load(pluginSandbox["Leaky"]);
 
         try
         {
-            var result = host.Unload("Leaky");
+            var unloadResult = pluginHost.Unload("Leaky");
 
-            Assert.False(result.WaitForCollection(TimeSpan.FromSeconds(1)));
-            Assert.Equal(["Leaky"], result.StillAlive);
+            Assert.False(unloadResult.WaitForCollection(TimeSpan.FromSeconds(1)));
+            Assert.Equal(["Leaky"], unloadResult.StillAlive);
 
             HostEvents.ClearTick();
-            Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+            Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout));
         }
         finally
         {

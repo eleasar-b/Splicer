@@ -7,11 +7,11 @@ namespace EByte.Splicer.Lifecycle;
 
 /// <summary>Starts a single plug-in in a new load context and stops it again.</summary>
 /// <param name="sharedAssemblies">Assembly names shared by host and plug-ins.</param>
-/// <param name="serviceBuilder">Builds each plug-in's container.</param>
-internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, PluginServiceBuilder serviceBuilder)
+/// <param name="pluginServiceBuilder">Builds each plug-in's container.</param>
+internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, PluginServiceBuilder pluginServiceBuilder)
 {
     /// <summary>Loads, configures and starts a plug-in.</summary>
-    /// <param name="descriptor">The plug-in.</param>
+    /// <param name="pluginDescriptor">The plug-in.</param>
     /// <param name="dependencies">The loaded plug-ins it depends on.</param>
     /// <param name="register">
     /// Adds the plug-in to the host's table. Called before <see cref="IPlugin.OnStarted"/>, so the
@@ -25,21 +25,21 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
     // NoInlining: locals holding plug-in types must not end up in the caller's stack frame,
     // otherwise they keep the load context alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public void Start(PluginDescriptor descriptor, List<LoadedPlugin> dependencies, Action<LoadedPlugin> register, Action<LoadedPlugin> unregister)
+    public void Start(PluginDescriptor pluginDescriptor, List<LoadedPlugin> dependencies, Action<LoadedPlugin> register, Action<LoadedPlugin> unregister)
     {
-        var context = new PluginLoadContext(descriptor, sharedAssemblies, dependencies.Select(d => d.Context).ToList());
+        var pluginLoadContext = new PluginLoadContext(pluginDescriptor, sharedAssemblies, dependencies.Select(d => d.Context).ToList());
         string? failure = null;
         var started = false;
         try
         {
-            failure = TryStart(descriptor, dependencies, context, register, unregister);
+            failure = TryStart(pluginDescriptor, dependencies, pluginLoadContext, register, unregister);
             started = failure is null;
         }
         finally
         {
             if (!started)
             {
-                context.Unload();
+                pluginLoadContext.Unload();
             }
         }
 
@@ -51,59 +51,59 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
 
     /// <summary>
     /// Stops a plug-in, disposes its container and unloads its load context. Exceptions are
-    /// recorded in <paramref name="result"/>; the plug-in is unloaded anyway.
+    /// recorded in <paramref name="unloadResult"/>; the plug-in is unloaded anyway.
     /// </summary>
-    /// <param name="plugin">The plug-in, already removed from the host's table.</param>
-    /// <param name="result">Receives the load context and any errors.</param>
+    /// <param name="loadedPlugin">The plug-in, already removed from the host's table.</param>
+    /// <param name="unloadResult">Receives the load context and any errors.</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Stop(LoadedPlugin plugin, UnloadResult result)
+    public static void Stop(LoadedPlugin loadedPlugin, UnloadResult unloadResult)
     {
         try
         {
-            plugin.Instance.OnStopping();
+            loadedPlugin.Instance.OnStopping();
         }
         catch (Exception ex)
         {
-            result.AddStopError(plugin.Key, ex);
+            unloadResult.AddStopError(loadedPlugin.Key, ex);
         }
 
-        if (DisposeServices(plugin.Services) is { } error)
+        if (DisposeServices(loadedPlugin.Services) is { } exception)
         {
-            result.AddStopError(plugin.Key, error);
+            unloadResult.AddStopError(loadedPlugin.Key, exception);
         }
 
-        plugin.Context.Unload();
-        result.Add(plugin.Key, new WeakReference(plugin.Context, trackResurrection: false));
+        loadedPlugin.Context.Unload();
+        unloadResult.Add(loadedPlugin.Key, new WeakReference(loadedPlugin.Context, trackResurrection: false));
     }
 
     /// <summary>Starts the plug-in and returns null, or rolls back and returns the error text.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private string? TryStart(
-        PluginDescriptor descriptor,
+        PluginDescriptor pluginDescriptor,
         List<LoadedPlugin> dependencies,
-        PluginLoadContext context,
+        PluginLoadContext pluginLoadContext,
         Action<LoadedPlugin> register,
         Action<LoadedPlugin> unregister)
     {
-        IPlugin? instance = null;
-        ServiceProvider? provider = null;
-        LoadedPlugin? loaded = null;
+        IPlugin? plugin = null;
+        ServiceProvider? serviceProvider = null;
+        LoadedPlugin? loadedPlugin = null;
         var started = false;
         try
         {
-            instance = PluginActivator.Create(descriptor, context);
-            provider = serviceBuilder.Build(descriptor, instance, dependencies, out var ownDescriptors, out var allDescriptors);
-            loaded = new LoadedPlugin(descriptor, dependencies, context, instance, provider, ownDescriptors, allDescriptors);
-            register(loaded);
+            plugin = PluginActivator.Create(pluginDescriptor, pluginLoadContext);
+            serviceProvider = pluginServiceBuilder.Build(pluginDescriptor, plugin, dependencies, out var ownDescriptors, out var allDescriptors);
+            loadedPlugin = new LoadedPlugin(pluginDescriptor, dependencies, pluginLoadContext, plugin, serviceProvider, ownDescriptors, allDescriptors);
+            register(loadedPlugin);
             started = true;
-            instance.OnStarted(provider);
+            plugin.OnStarted(serviceProvider);
             return null;
         }
         catch (Exception ex)
         {
-            if (loaded is not null)
+            if (loadedPlugin is not null)
             {
-                unregister(loaded);
+                unregister(loadedPlugin);
             }
 
             // OnStarted may have started timers or threads halfway; give the plug-in the chance to stop them.
@@ -111,7 +111,7 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
             {
                 try
                 {
-                    instance!.OnStopping();
+                    plugin!.OnStopping();
                 }
                 catch (Exception)
                 {
@@ -119,10 +119,10 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
                 }
             }
 
-            DisposeServices(provider);
+            DisposeServices(serviceProvider);
             return ex is PluginException
                 ? PluginError.Describe(ex, e => e.Message)
-                : $"Plug-in '{descriptor.Key}' could not be loaded: {PluginError.Describe(ex, e => e.ToString())}";
+                : $"Plug-in '{pluginDescriptor.Key}' could not be loaded: {PluginError.Describe(ex, e => e.ToString())}";
         }
     }
 
@@ -131,13 +131,13 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
     /// services that only implement <see cref="IAsyncDisposable"/>; <c>Dispose</c> would throw there.
     /// </summary>
     /// <returns>The exception, or null.</returns>
-    private static Exception? DisposeServices(ServiceProvider? provider)
+    private static Exception? DisposeServices(ServiceProvider? serviceProvider)
     {
         try
         {
-            if (provider is not null)
+            if (serviceProvider is not null)
             {
-                AsyncDisposal.Wait(provider);
+                AsyncDisposal.Wait(serviceProvider);
             }
 
             return null;

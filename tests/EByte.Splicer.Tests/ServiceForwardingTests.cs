@@ -13,38 +13,38 @@ public sealed class ServiceForwardingTests
     [Fact]
     public void Each_implementation_appears_once()
     {
-        using var sandbox = new PluginSandbox("Greeter", "LoudGreeter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
+        using var pluginSandbox = new PluginSandbox("Greeter", "LoudGreeter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
 
-        Assert.Equal("Hello, World! | HEY, WORLD!", TestHost.Shout(host, "World"));
+        Assert.Equal("Hello, World! | HEY, WORLD!", TestHost.Shout(pluginHost, "World"));
     }
 
     /// <summary>With several host registrations of a type, the plug-in gets the last one, like in the host.</summary>
     [Fact]
     public void Several_host_registrations_resolve_like_in_the_host()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var provider = TestHost.CreateProvider(s => s
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var serviceProvider = TestHost.CreateProvider(s => s
             .AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello"))
             .AddTransient<IGreetingPhrase>(_ => new GreetingPhrase("Hi")));
-        var host = provider.GetRequiredService<PluginHost>();
-        host.LoadAll(sandbox.Root);
+        var pluginHost = serviceProvider.GetRequiredService<PluginHost>();
+        pluginHost.LoadAll(pluginSandbox.Root);
 
-        Assert.Equal("HI, WORLD!", TestHost.Shout(host, "World"));
+        Assert.Equal("HI, WORLD!", TestHost.Shout(pluginHost, "World"));
     }
 
     /// <summary>A type with a scoped registration is not forwarded at all, instead of resolving the wrong one.</summary>
     [Fact]
     public void Types_with_scoped_registrations_are_not_forwarded()
     {
-        using var sandbox = new PluginSandbox("Greeter");
-        using var provider = TestHost.CreateProvider(s => s
+        using var pluginSandbox = new PluginSandbox("Greeter");
+        using var serviceProvider = TestHost.CreateProvider(s => s
             .AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello"))
             .AddScoped<IGreetingPhrase>(_ => new GreetingPhrase("Hi")));
-        var host = provider.GetRequiredService<PluginHost>();
+        var pluginHost = serviceProvider.GetRequiredService<PluginHost>();
 
-        var ex = Assert.Throws<PluginException>(() => host.Load(sandbox["Greeter"]));
+        var ex = Assert.Throws<PluginException>(() => pluginHost.Load(pluginSandbox["Greeter"]));
         Assert.Contains("IGreetingPhrase", ex.Message, StringComparison.Ordinal);
     }
 
@@ -52,13 +52,13 @@ public sealed class ServiceForwardingTests
     [Fact]
     public void Forwarded_transients_are_released_with_the_plugin()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var provider = TestHost.CreateProvider(s => s.AddTransient<IGreetingPhrase, DisposablePhrase>());
-        var host = provider.GetRequiredService<PluginHost>();
-        host.LoadAll(sandbox.Root);
-        Assert.Equal("HOWDY, WORLD!", TestHost.Shout(host, "World"));
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var serviceProvider = TestHost.CreateProvider(s => s.AddTransient<IGreetingPhrase, DisposablePhrase>());
+        var pluginHost = serviceProvider.GetRequiredService<PluginHost>();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        Assert.Equal("HOWDY, WORLD!", TestHost.Shout(pluginHost, "World"));
 
-        Assert.True(host.Unload("Greeter").WaitForCollection(TestHost.CollectionTimeout));
+        Assert.True(pluginHost.Unload("Greeter").WaitForCollection(TestHost.CollectionTimeout));
         Assert.True(TestHost.CollectUntil(() => DisposablePhrase.LastCreated?.IsAlive == false), "The host still holds the transient.");
     }
 
@@ -66,28 +66,28 @@ public sealed class ServiceForwardingTests
     [Fact]
     public void Removed_handler_does_not_see_the_unloading_plugin()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        using var host = TestHost.Create();
-        host.LoadAll(sandbox.Root);
-        var commands = host.GetExtensions<ICommand>();
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+        var commands = pluginHost.GetExtensions<ICommand>();
         var seen = -1;
         commands.Changed += (_, e) => seen = e.Change == ExtensionChange.Removed ? commands.GetAll().Count : seen;
 
-        var result = host.Unload("Shouter");
+        var unloadResult = pluginHost.Unload("Shouter");
 
         Assert.Equal(0, seen);
-        Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
+        Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout));
     }
 
     /// <summary>The host cannot watch an extension point that a plug-in defines: it would keep the plug-in alive.</summary>
     [Fact]
     public void Host_cannot_watch_plugin_defined_extension_points()
     {
-        using var sandbox = new PluginSandbox("Greeter");
-        using var host = TestHost.Create();
-        host.Load(sandbox["Greeter"]);
+        using var pluginSandbox = new PluginSandbox("Greeter");
+        using var pluginHost = TestHost.Create();
+        pluginHost.Load(pluginSandbox["Greeter"]);
 
-        var ex = Assert.Throws<TargetInvocationException>(() => WatchGreeters(host));
+        var ex = Assert.Throws<TargetInvocationException>(() => WatchGreeters(pluginHost));
         Assert.IsType<ArgumentException>(ex.InnerException);
     }
 
@@ -95,35 +95,35 @@ public sealed class ServiceForwardingTests
     [Fact]
     public void Disposing_the_container_unloads_the_plugins()
     {
-        using var sandbox = new PluginSandbox("Greeter", "Shouter");
-        var provider = TestHost.CreateProvider(s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello")));
-        var host = provider.GetRequiredService<PluginHost>();
-        host.LoadAll(sandbox.Root);
+        using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
+        var serviceProvider = TestHost.CreateProvider(s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase("Hello")));
+        var pluginHost = serviceProvider.GetRequiredService<PluginHost>();
+        pluginHost.LoadAll(pluginSandbox.Root);
 
-        provider.Dispose();
+        serviceProvider.Dispose();
 
-        Assert.Empty(host.Plugins);
-        Assert.Throws<ObjectDisposedException>(() => host.Load(sandbox["Greeter"]));
+        Assert.Empty(pluginHost.Plugins);
+        Assert.Throws<ObjectDisposedException>(() => pluginHost.Load(pluginSandbox["Greeter"]));
     }
 
     /// <summary>Calling AddSplicer twice registers one host and applies both configurations.</summary>
     [Fact]
     public void AddSplicer_twice_registers_one_host()
     {
-        var services = new ServiceCollection();
-        services.AddSplicer(o => o.SharedAssemblies.Add("First"));
-        services.AddSplicer(o => o.SharedAssemblies.Add("Second"));
+        var serviceCollection = new ServiceCollection();
+        serviceCollection.AddSplicer(o => o.SharedAssemblies.Add("First"));
+        serviceCollection.AddSplicer(o => o.SharedAssemblies.Add("Second"));
 
-        Assert.Single(services, d => d.ServiceType == typeof(PluginHost));
-        var options = (SplicerOptions)Assert.Single(services, d => d.ServiceType == typeof(SplicerOptions)).ImplementationInstance!;
-        Assert.Equal(["First", "Second"], options.SharedAssemblies.Order());
+        Assert.Single(serviceCollection, d => d.ServiceType == typeof(PluginHost));
+        var splicerOptions = (SplicerOptions)Assert.Single(serviceCollection, d => d.ServiceType == typeof(SplicerOptions)).ImplementationInstance!;
+        Assert.Equal(["First", "Second"], splicerOptions.SharedAssemblies.Order());
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void WatchGreeters(PluginHost host)
+    private static void WatchGreeters(PluginHost pluginHost)
     {
-        var greeterType = host.GetPluginServices("Greeter").GetRequiredService<PluginInfo>().Assembly!
+        var greeterType = pluginHost.GetPluginServices("Greeter").GetRequiredService<PluginInfo>().Assembly!
             .GetTypes().Single(t => t.Name == "GreeterService").GetInterfaces().Single(i => i.Name == "IGreeter");
-        typeof(PluginHost).GetMethod(nameof(PluginHost.GetExtensions))!.MakeGenericMethod(greeterType).Invoke(host, null);
+        typeof(PluginHost).GetMethod(nameof(PluginHost.GetExtensions))!.MakeGenericMethod(greeterType).Invoke(pluginHost, null);
     }
 }

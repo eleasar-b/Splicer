@@ -46,26 +46,26 @@ internal static class ParameterBindingCacheCleanup
     private static HashSet<object> Instances(Type cacheType)
     {
         var lazyType = typeof(Lazy<>).MakeGenericType(cacheType);
-        var isValueCreated = lazyType.GetProperty(nameof(Lazy<object>.IsValueCreated))!;
-        var lazyValue = lazyType.GetProperty(nameof(Lazy<object>.Value))!;
+        var isValueCreatedPropertyInfo = lazyType.GetProperty(nameof(Lazy<object>.IsValueCreated))!;
+        var lazyValuePropertyInfo = lazyType.GetProperty(nameof(Lazy<object>.Value))!;
         var instances = new HashSet<object>(ReferenceEqualityComparer.Instance);
 
-        foreach (var field in cacheType.GetFields(StaticMembers))
+        foreach (var fieldInfo in cacheType.GetFields(StaticMembers))
         {
-            var value = field.GetValue(null);
-            if (field.FieldType == cacheType && value is not null)
+            var value = fieldInfo.GetValue(null);
+            if (fieldInfo.FieldType == cacheType && value is not null)
             {
                 instances.Add(value);
             }
-            else if (field.FieldType == lazyType && value is not null && (bool)isValueCreated.GetValue(value)!)
+            else if (fieldInfo.FieldType == lazyType && value is not null && (bool)isValueCreatedPropertyInfo.GetValue(value)!)
             {
-                instances.Add(lazyValue.GetValue(value)!);
+                instances.Add(lazyValuePropertyInfo.GetValue(value)!);
             }
         }
 
-        foreach (var property in cacheType.GetProperties(StaticMembers).Where(p => p.PropertyType == cacheType && p.GetIndexParameters().Length == 0))
+        foreach (var propertyInfo in cacheType.GetProperties(StaticMembers).Where(p => p.PropertyType == cacheType && p.GetIndexParameters().Length == 0))
         {
-            if (property.GetValue(null) is { } value)
+            if (propertyInfo.GetValue(null) is { } value)
             {
                 instances.Add(value);
             }
@@ -77,9 +77,9 @@ internal static class ParameterBindingCacheCleanup
     /// <summary>Removes the plug-in types from every dictionary keyed by <see cref="Type"/>.</summary>
     private static void RemovePluginTypes(object cache)
     {
-        foreach (var field in cache.GetType().GetFields(InstanceFields))
+        foreach (var fieldInfo in cache.GetType().GetFields(InstanceFields))
         {
-            if (TypeKeyedCaches.IsKeyedByType(field.FieldType) && field.GetValue(cache) is IDictionary dictionary)
+            if (TypeKeyedCaches.IsKeyedByType(fieldInfo.FieldType) && fieldInfo.GetValue(cache) is IDictionary dictionary)
             {
                 TypeKeyedCaches.RemoveCollectibleKeys(dictionary);
             }

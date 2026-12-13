@@ -10,29 +10,29 @@ using System.Reflection;
 using EByte.Splicer;
 using EByte.Splicer.AspNetCore;
 
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddSplicer().AddPluginControllers();
+var webApplicationBuilder = WebApplication.CreateBuilder(args);
+webApplicationBuilder.Services.AddSplicer().AddPluginControllers();
 
-var app = builder.Build();
-var pluginDirectory = builder.Configuration["PluginDirectory"]
+var webApplication = webApplicationBuilder.Build();
+var pluginDirectory = webApplicationBuilder.Configuration["PluginDirectory"]
     ?? typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "PluginDirectory").Value!;
-var plugins = app.Services.GetRequiredService<PluginHost>();
+var pluginHost = webApplication.Services.GetRequiredService<PluginHost>();
 
-app.MapPluginControllers();
-app.MapPluginStaticFiles();
+webApplication.MapPluginControllers();
+webApplication.MapPluginStaticFiles();
 
 // Demo only: these endpoints have no authentication and are mapped in the Development environment
 // only. A real application must protect them like any other administrative API.
-if (app.Environment.IsDevelopment())
+if (webApplication.Environment.IsDevelopment())
 {
     // A custom header cannot be sent cross-site without a CORS preflight, which this app never allows,
     // so another web page open in the developer's browser cannot load or unload plug-ins.
-    var admin = app.MapGroup("/plugins").AddEndpointFilter((context, next) =>
+    var adminRouteGroupBuilder = webApplication.MapGroup("/plugins").AddEndpointFilter((context, next) =>
         context.HttpContext.Request.Headers.ContainsKey("X-Splicer-Admin")
             ? next(context)
             : ValueTask.FromResult<object?>(Results.BadRequest("Send the header X-Splicer-Admin.")));
-    admin.MapGet("/", () => plugins.Plugins.Select(p => p.Key));
-    admin.MapPost("/{name}", (string name) =>
+    adminRouteGroupBuilder.MapGet("/", () => pluginHost.Plugins.Select(p => p.Key));
+    adminRouteGroupBuilder.MapPost("/{name}", (string name) =>
     {
         // Only a plain folder name: no path separators or "..", so the folder stays below the plug-in directory.
         if (name != Path.GetFileName(name) || name is "." or "..")
@@ -48,7 +48,7 @@ if (app.Environment.IsDevelopment())
 
         try
         {
-            return Results.Ok($"Loaded {plugins.Load(folder).Key}.");
+            return Results.Ok($"Loaded {pluginHost.Load(folder).Key}.");
         }
         catch (PluginException ex)
         {
@@ -56,12 +56,12 @@ if (app.Environment.IsDevelopment())
             return Results.Conflict(ex.Message);
         }
     });
-    admin.MapDelete("/{key}", async (string key) =>
+    adminRouteGroupBuilder.MapDelete("/{key}", async (string key) =>
     {
-        UnloadResult result;
+        UnloadResult unloadResult;
         try
         {
-            result = plugins.Unload(key);
+            unloadResult = pluginHost.Unload(key);
         }
         catch (PluginException ex)
         {
@@ -69,18 +69,18 @@ if (app.Environment.IsDevelopment())
         }
 
         // Waiting for the garbage collector blocks a thread, so it runs on the thread pool.
-        return await Task.Run(() => result.WaitForCollection())
-            ? Results.Ok($"Unloaded {string.Join(", ", result.UnloadedPlugins)}; the assemblies are gone from memory.")
-            : Results.Ok(string.Join(Environment.NewLine, result.DiagnoseLeaks()));
+        return await Task.Run(() => unloadResult.WaitForCollection())
+            ? Results.Ok($"Unloaded {string.Join(", ", unloadResult.UnloadedPlugins)}; the assemblies are gone from memory.")
+            : Results.Ok(string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
     });
 }
 
-if (builder.Configuration["LoadPlugins"] is { } initial)
+if (webApplicationBuilder.Configuration["LoadPlugins"] is { } initial)
 {
     foreach (var name in initial.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
     {
-        plugins.Load(Path.Combine(pluginDirectory, name));
+        pluginHost.Load(Path.Combine(pluginDirectory, name));
     }
 }
 
-app.Run();
+webApplication.Run();

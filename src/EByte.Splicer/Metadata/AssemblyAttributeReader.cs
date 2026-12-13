@@ -8,14 +8,14 @@ internal static class AssemblyAttributeReader
 {
     /// <summary>Decodes an attribute's arguments.</summary>
     /// <param name="typeName">The attribute's full type name.</param>
-    /// <param name="attribute">The attribute.</param>
+    /// <param name="customAttribute">The attribute.</param>
     /// <returns>The attribute, or null if its arguments cannot be decoded.</returns>
-    public static AssemblyAttributeData? TryRead(string typeName, CustomAttribute attribute)
+    public static AssemblyAttributeData? TryRead(string typeName, CustomAttribute customAttribute)
     {
         CustomAttributeValue<string> value;
         try
         {
-            value = attribute.DecodeValue(AttributeArgumentTypeProvider.Instance);
+            value = customAttribute.DecodeValue(AttributeArgumentTypeProvider.Instance);
         }
         catch (BadImageFormatException)
         {

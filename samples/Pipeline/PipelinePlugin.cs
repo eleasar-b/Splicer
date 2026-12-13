@@ -16,6 +16,6 @@ public sealed class PipelinePlugin : IPlugin
         => services.AddSingleton<IPipeline, FormatterPipeline>();
 
     /// <inheritdoc />
-    public void OnStarted(IServiceProvider services)
-        => services.GetRequiredService<IPipeline>(); // created now, so it sees all later changes
+    public void OnStarted(IServiceProvider serviceProvider)
+        => serviceProvider.GetRequiredService<IPipeline>(); // created now, so it sees all later changes
 }

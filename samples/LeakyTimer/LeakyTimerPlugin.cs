@@ -19,7 +19,7 @@ public sealed class LeakyTimerPlugin : IPlugin
     }
 
     /// <inheritdoc />
-    public void OnStarted(IServiceProvider services) => _timer = new Timer(OnTick, null, 0, 20);
+    public void OnStarted(IServiceProvider serviceProvider) => _timer = new Timer(OnTick, null, 0, 20);
 
     /// <inheritdoc />
     public void OnStopping()

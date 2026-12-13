@@ -27,14 +27,14 @@ public static class PluginStaticFileEndpointRouteBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(pathPrefix);
-        var host = endpoints.ServiceProvider.GetService<PluginHost>()
+        var pluginHost = endpoints.ServiceProvider.GetService<PluginHost>()
             ?? throw new InvalidOperationException("Call services.AddSplicer() before MapPluginStaticFiles().");
 
         var logger = endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Splicer.AspNetCore") ?? NullLogger.Instance;
-        var files = new PluginStaticFiles(host, logger);
+        var pluginStaticFiles = new PluginStaticFiles(pluginHost, logger);
         return endpoints.MapMethods(
             $"{pathPrefix.TrimEnd('/')}/{{plugin}}/{{**path}}",
             [HttpMethods.Get, HttpMethods.Head],
-            (HttpContext context, string plugin, string? path) => files.Serve(context, plugin, path));
+            (HttpContext context, string plugin, string? path) => pluginStaticFiles.Serve(context, plugin, path));
     }
 }

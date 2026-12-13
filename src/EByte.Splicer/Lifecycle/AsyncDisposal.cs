@@ -8,7 +8,7 @@ internal static class AsyncDisposal
     /// directly could deadlock on a thread with a <see cref="SynchronizationContext"/> (WPF, WinForms)
     /// when plug-in code awaits without <c>ConfigureAwait(false)</c>.
     /// </summary>
-    /// <param name="disposable">The object to dispose.</param>
-    public static void Wait(IAsyncDisposable disposable)
-        => Task.Run(() => disposable.DisposeAsync().AsTask()).GetAwaiter().GetResult();
+    /// <param name="asyncDisposable">The object to dispose.</param>
+    public static void Wait(IAsyncDisposable asyncDisposable)
+        => Task.Run(() => asyncDisposable.DisposeAsync().AsTask()).GetAwaiter().GetResult();
 }
