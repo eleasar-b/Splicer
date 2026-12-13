@@ -46,11 +46,11 @@ public sealed record PluginDescriptor
     /// </summary>
     public string? Version { get; internal init; }
 
-    /// <summary>Gets the path of the plug-in's icon relative to its <c>wwwroot</c> folder, if it has one.</summary>
-    public string? Icon { get; internal init; }
-
-    /// <summary>Gets the path of the plug-in's frontend entry module relative to its <c>wwwroot</c> folder, if it has one.</summary>
-    public string? FrontendEntry { get; internal init; }
+    /// <summary>
+    /// Gets the attributes of the main assembly, read from its metadata, for host integrations that
+    /// read their own attributes. Empty for a contract package.
+    /// </summary>
+    public IReadOnlyList<AssemblyAttributeData> AssemblyAttributes { get; internal init; } = [];
 
     /// <summary>Gets the full path of the plug-in folder.</summary>
     public string Directory { get; internal init; } = "";

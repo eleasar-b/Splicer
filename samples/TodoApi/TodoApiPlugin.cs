@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Splicer;
+using Splicer.AspNetCore;
 
-[assembly: SplicerPlugin("a498f8b3-21fa-40b1-9a72-0ad519269204", "TodoApi", DisplayName = "To-do list", Icon = "icon.svg", FrontendEntry = "index.js")]
+[assembly: SplicerPlugin("a498f8b3-21fa-40b1-9a72-0ad519269204", "TodoApi", DisplayName = "To-do list")]
+[assembly: SplicerWebPlugin(FrontendEntry = "index.js", Icon = "icon.svg")]
 
 namespace TodoApi;
 

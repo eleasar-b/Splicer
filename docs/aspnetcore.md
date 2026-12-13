@@ -41,12 +41,15 @@ framework, which always comes from the host:
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Only for [assembly: SplicerWebPlugin], see "Static files" -->
+    <PackageReference Include="EByte.Splicer.AspNetCore.Abstractions" Version="0.2.0" />
   </ItemGroup>
 </Project>
 ```
 
 ```csharp
-[assembly: SplicerPlugin("0f3e5a8c-2b1d-4c6e-9a7f-1d2c3b4a5e6f", "TodoApi", FrontendEntry = "index.js")]
+[assembly: SplicerPlugin("0f3e5a8c-2b1d-4c6e-9a7f-1d2c3b4a5e6f", "TodoApi")]
+[assembly: SplicerWebPlugin(FrontendEntry = "index.js")]
 
 public sealed class TodoApiPlugin : IPlugin
 {
@@ -94,9 +97,17 @@ with the key `TodoApi` becomes `/api/todoapi/todos`.
 
 `MapPluginStaticFiles(pathPrefix = "/apps")` serves each loaded plug-in's `wwwroot` folder at
 `{pathPrefix}/{key}/`, for example `/apps/todoapi/index.js`. The plug-in SDK copies `wwwroot` into
-the plug-in folder (see [docs/plugin-sdk.md](plugin-sdk.md)). `PluginDescriptor.FrontendEntry` and
-`PluginDescriptor.Icon` hold paths relative to `wwwroot`, so an application shell can build URLs
-such as `/apps/{key.ToLowerInvariant()}/{FrontendEntry}` and load the entry module with `import()`.
+the plug-in folder (see [docs/plugin-sdk.md](plugin-sdk.md)).
+
+A plug-in describes its frontend with `[assembly: SplicerWebPlugin(FrontendEntry = "index.js", Icon = "icon.svg")]`
+from the small `EByte.Splicer.AspNetCore.Abstractions` package. The core packages know nothing
+about the web: Splicer reads every attribute of the main assembly from its metadata
+(`PluginDescriptor.AssemblyAttributes`), and this package offers the two paths as the extension
+properties `PluginDescriptor.FrontendEntry` and `PluginDescriptor.Icon` (namespace
+`Splicer.AspNetCore`). They are relative to `wwwroot`, so an application shell can build URLs such
+as `/apps/{key.ToLowerInvariant()}/{FrontendEntry}` and load the entry module with `import()`.
+A path that leaves `wwwroot` or contains `%`, `?`, `#` or `:` is ignored (null), and
+`MapPluginStaticFiles` logs a warning when such a plug-in is loaded.
 
 - The key in the URL is matched case-insensitively; the lower-case form is the canonical one.
 - A plug-in's files get 404 as soon as it starts unloading. Requests never wait for the plug-in

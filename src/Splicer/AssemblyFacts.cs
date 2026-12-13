@@ -21,6 +21,9 @@ internal sealed record AssemblyFacts(
     /// <summary>Gets the value of the assembly's <c>AssemblyInformationalVersionAttribute</c>, if present.</summary>
     public string? InformationalVersion { get; init; }
 
+    /// <summary>Gets the assembly's attributes, read from its metadata.</summary>
+    public IReadOnlyList<AssemblyAttributeData> Attributes { get; init; } = [];
+
     /// <summary>Gets the full names of the classes that implement <see cref="IPlugin"/>, abstract ones included.</summary>
     public IReadOnlySet<string> PluginBaseTypes { get; init; } = new HashSet<string>();
 

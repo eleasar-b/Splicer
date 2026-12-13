@@ -1,3 +1,5 @@
+using System.Reflection.Emit;
+
 namespace Splicer.Tests;
 
 /// <summary>Tests for the plug-in id and key from <see cref="SplicerPluginAttribute"/>.</summary>
@@ -12,7 +14,7 @@ public sealed class IdentityTests
     public void Identity_and_metadata_come_from_the_attribute()
     {
         using var sandbox = new PluginSandbox();
-        var folder = PluginEmitter.Emit(sandbox.Root, "Postgres", PluginEmitter.Identity(SomeId, "EByte.Postgres", ("Icon", @"img\icon.svg"), ("FrontendEntry", "index.js")));
+        var folder = PluginEmitter.Emit(sandbox.Root, "Postgres", PluginEmitter.Identity(SomeId, "EByte.Postgres"));
 
         var descriptor = PluginDescriptor.Read(folder);
 
@@ -20,8 +22,32 @@ public sealed class IdentityTests
         Assert.Equal("EByte.Postgres", descriptor.Key);
         Assert.Equal("EByte.Postgres", descriptor.DisplayName);
         Assert.Equal("1.2.3.0", descriptor.Version);
-        Assert.Equal("img/icon.svg", descriptor.Icon);
-        Assert.Equal("index.js", descriptor.FrontendEntry);
+    }
+
+    /// <summary>The main assembly's attributes are offered as plain values, for host integrations with attributes of their own.</summary>
+    [Fact]
+    public void Assembly_attributes_are_read_as_plain_values()
+    {
+        using var sandbox = new PluginSandbox();
+        var type = typeof(TestMetadataAttribute);
+        string[] tags = ["a", "b"];
+        var metadata = new CustomAttributeBuilder(
+            type.GetConstructor([typeof(string[]), typeof(Type), typeof(AttributeTargets)])!,
+            [tags, typeof(Uri), AttributeTargets.Class],
+            [type.GetProperty(nameof(TestMetadataAttribute.Count))!],
+            [42]);
+        var folder = PluginEmitter.Emit(sandbox.Root, "Postgres", PluginEmitter.Identity(SomeId, "EByte.Postgres", ("DisplayName", "PostgreSQL")), null, metadata);
+
+        var descriptor = PluginDescriptor.Read(folder);
+
+        var identity = Assert.Single(descriptor.AssemblyAttributes, a => a.TypeName == typeof(SplicerPluginAttribute).FullName);
+        Assert.Equal([SomeId, "EByte.Postgres"], identity.Arguments);
+        Assert.Equal("PostgreSQL", identity.NamedArguments["DisplayName"]);
+        var read = Assert.Single(descriptor.AssemblyAttributes, a => a.TypeName == type.FullName);
+        Assert.Equal(tags, Assert.IsType<IReadOnlyList<object?>>(read.Arguments[0], exactMatch: false));
+        Assert.Contains("Uri", Assert.IsType<string>(read.Arguments[1]), StringComparison.Ordinal);
+        Assert.Equal((int)AttributeTargets.Class, read.Arguments[2]);
+        Assert.Equal(42, read.NamedArguments[nameof(TestMetadataAttribute.Count)]);
     }
 
     /// <summary>Display name and version can be set explicitly.</summary>
@@ -152,24 +178,6 @@ public sealed class IdentityTests
     {
         using var sandbox = new PluginSandbox();
         var folder = PluginEmitter.Emit(sandbox.Root, "Plugin", PluginEmitter.Identity(id, "Plugin"));
-
-        Assert.Throws<PluginException>(() => PluginDescriptor.Read(folder));
-    }
-
-    /// <summary>Paths for wwwroot files must stay inside wwwroot.</summary>
-    /// <param name="path">The path.</param>
-    [Theory]
-    [InlineData("../secret.js")]
-    [InlineData("/index.js")]
-    [InlineData("a/../../b.js")]
-    [InlineData("%2e%2e/b.js")]
-    [InlineData("a.js?x")]
-    [InlineData("a#b.js")]
-    [InlineData("c:a.js")]
-    public void Web_paths_must_stay_inside_wwwroot(string path)
-    {
-        using var sandbox = new PluginSandbox();
-        var folder = PluginEmitter.Emit(sandbox.Root, "Plugin", PluginEmitter.Identity(SomeId, "Plugin", ("FrontendEntry", path)));
 
         Assert.Throws<PluginException>(() => PluginDescriptor.Read(folder));
     }

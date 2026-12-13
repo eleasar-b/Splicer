@@ -18,15 +18,24 @@ internal sealed class AttributeArgumentTypeProvider : ICustomAttributeTypeProvid
 
     public string GetSZArrayType(string elementType) => elementType + "[]";
 
+    // Full names, so that IsSystemType recognizes System.Type parameters.
     public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
-        => reader.GetString(reader.GetTypeDefinition(handle).Name);
+    {
+        var type = reader.GetTypeDefinition(handle);
+        return FullName(reader.GetString(type.Namespace), reader.GetString(type.Name));
+    }
 
     public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
-        => reader.GetString(reader.GetTypeReference(handle).Name);
+    {
+        var type = reader.GetTypeReference(handle);
+        return FullName(reader.GetString(type.Namespace), reader.GetString(type.Name));
+    }
 
     public string GetTypeFromSerializedName(string name) => name;
 
     public PrimitiveTypeCode GetUnderlyingEnumType(string type) => PrimitiveTypeCode.Int32;
 
     public bool IsSystemType(string type) => type == "System.Type";
+
+    private static string FullName(string ns, string name) => ns.Length == 0 ? name : ns + "." + name;
 }

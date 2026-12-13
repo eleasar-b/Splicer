@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Splicer.AspNetCore;
 
@@ -27,7 +29,8 @@ public static class PluginStaticFileEndpointRouteBuilderExtensions
         var host = endpoints.ServiceProvider.GetService<PluginHost>()
             ?? throw new InvalidOperationException("Call services.AddSplicer() before MapPluginStaticFiles().");
 
-        var files = new PluginStaticFiles(host);
+        var logger = endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Splicer.AspNetCore") ?? NullLogger.Instance;
+        var files = new PluginStaticFiles(host, logger);
         return endpoints.MapMethods(
             $"{pathPrefix.TrimEnd('/')}/{{plugin}}/{{**path}}",
             [HttpMethods.Get, HttpMethods.Head],

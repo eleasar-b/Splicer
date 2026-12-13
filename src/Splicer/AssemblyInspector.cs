@@ -48,11 +48,18 @@ internal static class AssemblyInspector
         var isContract = false;
         PluginAttributeData? plugin = null;
         string? informationalVersion = null;
+        var attributes = new List<AssemblyAttributeData>();
 
         foreach (var handle in assembly.GetCustomAttributes())
         {
             var attribute = md.GetCustomAttribute(handle);
-            switch (GetAttributeTypeName(md, attribute))
+            var typeName = GetAttributeTypeName(md, attribute);
+            if (AssemblyAttributeReader.TryRead(FullName(typeName.Namespace, typeName.Name), attribute) is { } read)
+            {
+                attributes.Add(read);
+            }
+
+            switch (typeName)
             {
                 case ("Splicer", "SplicerContractAttribute"):
                     isContract = true;
@@ -75,6 +82,7 @@ internal static class AssemblyInspector
         return new AssemblyFacts(new AssemblyIdentity(md.GetString(assembly.Name), assembly.Version), path, isContract, plugin, hasEntry, references)
         {
             InformationalVersion = informationalVersion,
+            Attributes = attributes,
             PluginBaseTypes = pluginBases,
             ExternalBases = externalBases,
         };
@@ -191,8 +199,6 @@ internal static class AssemblyInspector
         {
             DisplayName = Named(nameof(PluginAttributeData.DisplayName)),
             Version = Named(nameof(PluginAttributeData.Version)),
-            Icon = Named(nameof(PluginAttributeData.Icon)),
-            FrontendEntry = Named(nameof(PluginAttributeData.FrontendEntry)),
         };
     }
 
