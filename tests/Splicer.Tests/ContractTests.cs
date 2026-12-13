@@ -32,6 +32,24 @@ public sealed class ContractTests
         Assert.Equal(["Greeter"], host.Plugins.Select(p => p.Key));
     }
 
+    /// <summary>A plug-in that depends on one with a missing dependency is skipped too; unrelated plug-ins load.</summary>
+    [Fact]
+    public void Dependent_of_a_plugin_with_a_missing_dependency_is_skipped()
+    {
+        using var sandbox = new PluginSandbox("Pipeline", "LoudGreeter", "Greeter", "Faulty");
+        // Pipeline ships the Greeter contract, so LoudGreeter depends on it; Pipeline misses the Formatting package
+        File.Move(Path.Combine(sandbox["Greeter"], "Greeter.Contracts.dll"), Path.Combine(sandbox["Pipeline"], "Greeter.Contracts.dll"));
+        Directory.Delete(sandbox["Greeter"], recursive: true);
+        using var host = TestHost.Create();
+
+        var ex = Assert.Throws<PluginException>(() => host.LoadAll(sandbox.Root));
+
+        Assert.Contains("Plug-in 'Pipeline' references 'Formatting.Contracts", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Plug-in 'LoudGreeter' was not loaded because 'Pipeline' failed.", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(["Faulty"], ex.Loaded.Select(p => p.Key));
+        Assert.Equal(["Faulty"], host.Plugins.Select(p => p.Key));
+    }
+
     /// <summary>Several plug-ins implement the same contract from a contract package.</summary>
     [Fact]
     public void Several_plugins_implement_a_shared_contract_package()
