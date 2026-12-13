@@ -8,7 +8,7 @@
 
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <VersionPrefix>0.2.0</VersionPrefix>
+    <VersionPrefix>0.3.0</VersionPrefix>
     <PackageId>EByte.$(MSBuildProjectName)</PackageId>
     <Authors>EByte</Authors>
     <Copyright>Copyright (c) EByte</Copyright>
