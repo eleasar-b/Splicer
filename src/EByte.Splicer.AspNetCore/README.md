@@ -5,13 +5,13 @@ ordinary MVC controllers and web frontends to a running application, and unloadi
 removes them again.
 
 ```csharp
-builder.Services.AddSplicer().AddPluginControllers();
+webApplicationBuilder.Services.AddSplicer().AddPluginControllers();
 
-var app = builder.Build();
-app.MapPluginControllers();   // routes below /api/{key}/
-app.MapPluginStaticFiles();   // wwwroot at /apps/{key}/
-app.Services.GetRequiredService<PluginHost>().LoadAll("plugins");
-app.Run();
+var webApplication = webApplicationBuilder.Build();
+webApplication.MapPluginControllers();   // routes below /api/{key}/
+webApplication.MapPluginStaticFiles();   // wwwroot at /apps/{key}/
+webApplication.Services.GetRequiredService<PluginHost>().LoadAll("plugins");
+webApplication.Run();
 ```
 
 Plug-ins ship attribute-routed controllers (`[ApiController]`, `[Route]`, `ControllerBase`) and need

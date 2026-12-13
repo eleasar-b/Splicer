@@ -3,7 +3,7 @@
 Releases are published by `.github/workflows/publish.yml` when a tag `v<version>` is pushed, for
 example `v0.2.0` or `v0.2.0-beta.1`. The workflow first checks that the tag points to a commit on
 `main` and that its version matches `VersionPrefix` in `src/Directory.Build.props`. Then it tests on
-.NET 11, packs all four packages with the version from the tag, runs the package smoke
+.NET 11, packs all five packages with the version from the tag, runs the package smoke
 test and pushes the packages and their symbol packages to nuget.org.
 
 The build, tests and pack run in a job without access to the OIDC token, because they execute

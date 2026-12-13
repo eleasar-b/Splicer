@@ -6,8 +6,8 @@ namespace EByte.Splicer;
 /// it automatically depends on that plug-in and gets the exact same assembly, so types are identical.
 /// </summary>
 /// <remarks>
-/// Splicer matches this attribute by name (<c>Splicer.SplicerContractAttribute</c>), so a contract
-/// assembly may declare its own internal copy instead of referencing Splicer.Abstractions.
+/// Splicer matches this attribute by name (<c>EByte.Splicer.SplicerContractAttribute</c>), so a contract
+/// assembly may declare its own internal copy instead of referencing EByte.Splicer.Abstractions.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Assembly)]
 public sealed class SplicerContractAttribute : Attribute;

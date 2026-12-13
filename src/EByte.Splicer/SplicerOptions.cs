@@ -7,7 +7,7 @@ public sealed class SplicerOptions
 {
     /// <summary>
     /// Gets additional assembly names shared by host and plug-ins (loaded from the default context,
-    /// never unloaded). Splicer.Abstractions and Microsoft.Extensions.DependencyInjection(.Abstractions)
+    /// never unloaded). EByte.Splicer.Abstractions and Microsoft.Extensions.DependencyInjection(.Abstractions)
     /// are always shared. Put the assemblies that define host service contracts here: every host
     /// service whose type lives in a shared assembly is exposed to plug-ins.
     /// </summary>

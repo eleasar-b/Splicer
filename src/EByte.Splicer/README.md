@@ -7,16 +7,16 @@ other directly through interfaces, without RPC.
 ```csharp
 services.AddSplicer(o => o.SharedAssemblies.Add("MyApp.Contracts"));
 
-var host = provider.GetRequiredService<PluginHost>();
-host.LoadAll("plugins");
-var commands = host.GetServices<ICommand>();
+var pluginHost = serviceProvider.GetRequiredService<PluginHost>();
+pluginHost.LoadAll("plugins");
+var commands = pluginHost.GetServices<ICommand>();
 
-var result = host.Unload("Greeter");   // also unloads the plug-ins that depend on it
-bool gone = result.WaitForCollection(); // true once the assemblies are out of memory
+var unloadResult = pluginHost.Unload("Greeter");   // also unloads the plug-ins that depend on it
+bool gone = unloadResult.WaitForCollection(); // true once the assemblies are out of memory
 ```
 
 Features: dependency injection with one container per plug-in, contract version checks,
-extension points (`IExtensions<T>`), leak diagnostics (`result.DiagnoseLeaks()`) and hot reload
+extension points (`IExtensions<T>`), leak diagnostics (`unloadResult.DiagnoseLeaks()`) and hot reload
 (`PluginWatcher`).
 
 Build plug-ins with the project SDK `EByte.Splicer.Sdk`. Documentation:

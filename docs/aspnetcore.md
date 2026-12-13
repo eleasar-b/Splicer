@@ -7,17 +7,17 @@ it is loaded and disappear when it is unloaded, and the plug-in still leaves mem
 ## Host
 
 ```csharp
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddSplicer().AddPluginControllers(o => o.DrainTimeout = TimeSpan.FromSeconds(10));
+var webApplicationBuilder = WebApplication.CreateBuilder(args);
+webApplicationBuilder.Services.AddSplicer().AddPluginControllers(o => o.DrainTimeout = TimeSpan.FromSeconds(10));
 
-var app = builder.Build();
-app.UseAuthorization();
-app.MapPluginControllers();          // optionally .RequireAuthorization(), .AddEndpointFilter(...)
-app.MapPluginStaticFiles();          // each plug-in's wwwroot at /apps/{key}/
+var webApplication = webApplicationBuilder.Build();
+webApplication.UseAuthorization();
+webApplication.MapPluginControllers();          // optionally .RequireAuthorization(), .AddEndpointFilter(...)
+webApplication.MapPluginStaticFiles();          // each plug-in's wwwroot at /apps/{key}/
 
-var plugins = app.Services.GetRequiredService<PluginHost>();
-plugins.LoadAll("plugins");          // before or after MapPluginControllers, or any time later
-app.Run();
+var pluginHost = webApplication.Services.GetRequiredService<PluginHost>();
+pluginHost.LoadAll("plugins");          // before or after MapPluginControllers, or any time later
+webApplication.Run();
 ```
 
 - `AddPluginControllers` must come after `AddSplicer`. It calls `AddControllers()` unless the host

@@ -30,7 +30,7 @@ public static class PluginStaticFileEndpointRouteBuilderExtensions
         var pluginHost = endpoints.ServiceProvider.GetService<PluginHost>()
             ?? throw new InvalidOperationException("Call services.AddSplicer() before MapPluginStaticFiles().");
 
-        var logger = endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Splicer.AspNetCore") ?? NullLogger.Instance;
+        var logger = endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("EByte.Splicer.AspNetCore") ?? NullLogger.Instance;
         var pluginStaticFiles = new PluginStaticFiles(pluginHost, logger);
         return endpoints.MapMethods(
             $"{pathPrefix.TrimEnd('/')}/{{plugin}}/{{**path}}",

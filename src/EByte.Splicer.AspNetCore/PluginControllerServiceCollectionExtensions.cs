@@ -50,7 +50,7 @@ public static class PluginControllerServiceCollectionExtensions
             sp.GetRequiredService<ApplicationPartManager>(),
             sp.GetRequiredService<PluginActionDescriptorChangeProvider>(),
             pluginControllerOptions,
-            sp.GetService<ILoggerFactory>()?.CreateLogger("Splicer.AspNetCore") ?? NullLogger.Instance));
+            sp.GetService<ILoggerFactory>()?.CreateLogger("EByte.Splicer.AspNetCore") ?? NullLogger.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, PluginHostShutdown>());
 
         // The manager is looked up when MVC applies the convention, not while MvcOptions is built.

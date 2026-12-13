@@ -6,7 +6,7 @@ namespace EByte.Splicer.Loading;
 /// <summary>
 /// Collectible load context for exactly one plug-in.
 /// Resolution order for an assembly:
-///  1. Shared host assemblies (e.g. Splicer.Abstractions) come from the default context.
+///  1. Shared host assemblies (e.g. EByte.Splicer.Abstractions) come from the default context.
 ///  2. Assemblies exported by dependencies come from their load context (same type identity).
 ///  3. Everything else is loaded privately from the plug-in's own folder.
 /// </summary>

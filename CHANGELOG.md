@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- Every namespace starts with `EByte`: `Splicer` is now `EByte.Splicer`, `Splicer.AspNetCore` is
+  `EByte.Splicer.AspNetCore` and `Splicer.Diagnostics` is `EByte.Splicer.Diagnostics`. Replace
+  `using Splicer;` with `using EByte.Splicer;` (and so on). The public types keep their names and
+  stay in these namespaces.
+- Splicer finds `[SplicerPlugin]`, `[SplicerContract]` and `IPlugin` by their new full names
+  (`EByte.Splicer.SplicerPluginAttribute`, ...). Plug-ins and contract assemblies, including ones
+  that declare their own copy of `SplicerContractAttribute`, must be rebuilt against this version.
+- The assemblies are named like their packages: `EByte.Splicer.dll`,
+  `EByte.Splicer.Abstractions.dll`, `EByte.Splicer.AspNetCore.dll` and
+  `EByte.Splicer.AspNetCore.Abstractions.dll`. A host that lists them in
+  `SplicerOptions.SharedAssemblies` by name must use the new names. Attributes read through
+  `PluginDescriptor.AssemblyAttributes` have the new full names too
+  (`EByte.Splicer.AspNetCore.SplicerWebPluginAttribute`).
+- The log category of `EByte.Splicer.AspNetCore` is `EByte.Splicer.AspNetCore` instead of
+  `Splicer.AspNetCore`; update log level filters that name it.
+- Some public parameters are named after their type now, which matters only for named arguments:
+  `IPlugin.OnStarted(IServiceProvider serviceProvider)`, `PluginHost(SplicerOptions? splicerOptions)`
+  and others.
+
+### Other changes
+
+- The repository follows the package names: `src/EByte.Splicer`, `tests/EByte.Splicer.Tests` and so
+  on. Namespaces mirror the folders, and the build checks it (IDE0130). The internals of
+  `EByte.Splicer` and `EByte.Splicer.AspNetCore` are grouped in subfolders (`Loading`, `Metadata`,
+  `Lifecycle`, `Caches`, `Controllers`, ...). The samples are `EByte.Splicer.Samples.<folder>`;
+  `Samples.HostContracts` and `Samples.WebHost` are now `HostContracts` and `WebHost`.
+- Variables are named after their type (`PluginHost pluginHost`, not `host`).
+
 ## 0.3.0
 
 ### New

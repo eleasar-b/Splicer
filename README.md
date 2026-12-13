@@ -99,30 +99,30 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
       .ExposeHostService(typeof(ILogger<>))
       .SharedAssemblies.Add("MyApp.Contracts"));
 
-  var host = provider.GetRequiredService<PluginHost>();
-  host.PluginLoaded += (_, e) => Console.WriteLine($"Loaded {e.Plugin.Key}");
-  host.LoadAll("plugins");
-  var commands = host.GetServices<ICommand>();
+  var pluginHost = serviceProvider.GetRequiredService<PluginHost>();
+  pluginHost.PluginLoaded += (_, e) => Console.WriteLine($"Loaded {e.Plugin.Key}");
+  pluginHost.LoadAll("plugins");
+  var commands = pluginHost.GetServices<ICommand>();
   ```
 - **Lifecycle:** `IPlugin.ConfigureServices` → `OnStarted` → … → `OnStopping` → container disposed
   → load context unloaded. The host raises `PluginLoaded`, `PluginUnloading` and `PluginUnloaded`.
-- **Cascading unload:** `host.Unload("Greeter")` first stops and unloads every plug-in that depends
-  on it. `result.WaitForCollection()` checks that the assemblies are really gone from memory, and
-  `result.StillAlive` names the ones that are still being held.
+- **Cascading unload:** `pluginHost.Unload("Greeter")` first stops and unloads every plug-in that depends
+  on it. `unloadResult.WaitForCollection()` checks that the assemblies are really gone from memory, and
+  `unloadResult.StillAlive` names the ones that are still being held.
 - DLLs are loaded from a stream, so the files are not locked.
 - **Extension points:** a plug-in that wants *all* implementations of an interface (e.g. every
   `IFormatter`) injects `IExtensions<IFormatter>`. `GetAll()` returns the current implementations
   of all loaded plug-ins, without a dependency on each implementer. `Changed` reports `Added` after
   an implementer was loaded and `Removed` before one is unloaded. Do not store the instances;
   call `GetAll()` again. Handlers are removed automatically when the subscribing plug-in is
-  unloaded. The host gets the same view with `host.GetExtensions<T>()`.
+  unloaded. The host gets the same view with `pluginHost.GetExtensions<T>()`.
   ```csharp
   internal sealed class FormatterPipeline(IExtensions<IFormatter> formatters) : IPipeline
   {
       public string Run(string input) => formatters.GetAll().Aggregate(input, (text, f) => f.Format(text));
   }
   ```
-- **Leak diagnostics:** if `WaitForCollection()` returns false, `result.DiagnoseLeaks()` explains
+- **Leak diagnostics:** if `WaitForCollection()` returns false, `unloadResult.DiagnoseLeaks()` explains
   why. It searches shared static fields, process-wide events, timers, the thread pool, host
   services and the plug-ins that are still loaded for references into the unloaded plug-in and
   reports each chain with its kind (`EventHandler`, `Timer`, `ThreadPoolWorkItem`, `StaticField`,
@@ -133,7 +133,7 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
   ```
   A thread that is still running plug-in code cannot be seen from inside the process; the report
   then says so and points to `dotnet-dump gcroot`.
-- **Hot reload:** `host.Reload("Greeter")` reloads a plug-in and its dependents from their folders.
+- **Hot reload:** `pluginHost.Reload("Greeter")` reloads a plug-in and its dependents from their folders.
   The new files are read and checked first, so a broken or incompatible DLL leaves the running
   version in place. If the new version fails while it starts (`OnStarted` throws), the old one is
   already unloaded; the `PluginException` carries its `UnloadResult` in `Unloaded`.
@@ -147,10 +147,10 @@ Plug-ins can extend a running web API with ordinary attribute-routed controllers
 the host adds them with three lines:
 
 ```csharp
-builder.Services.AddSplicer().AddPluginControllers();
+webApplicationBuilder.Services.AddSplicer().AddPluginControllers();
 // ...
-app.MapPluginControllers();   // /api/{key}/todos
-app.MapPluginStaticFiles();   // /apps/{key}/index.js
+webApplication.MapPluginControllers();   // /api/{key}/todos
+webApplication.MapPluginStaticFiles();   // /apps/{key}/index.js
 ```
 
 Each plug-in's routes and files live below its key in lower case (`/api/ebyte.postgres/...`), so

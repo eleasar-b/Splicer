@@ -20,7 +20,7 @@ public sealed class AssemblyAttributeData
         NamedArguments = namedArguments;
     }
 
-    /// <summary>Gets the attribute's full type name, such as <c>Splicer.AspNetCore.SplicerWebPluginAttribute</c>.</summary>
+    /// <summary>Gets the attribute's full type name, such as <c>EByte.Splicer.AspNetCore.SplicerWebPluginAttribute</c>.</summary>
     public string TypeName { get; }
 
     /// <summary>Gets the constructor arguments, in order.</summary>
