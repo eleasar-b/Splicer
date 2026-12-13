@@ -125,6 +125,22 @@ public sealed class ExtensionTests
         Assert.True(host.Unload("Broken").WaitForCollection(TestHost.CollectionTimeout));
     }
 
+    /// <summary>
+    /// A disposed container names itself IServiceProvider. LoadedPlugin.ResolveOwn relies on that to
+    /// tell a plug-in unloaded mid-call from its own disposed objects; if this fails after a package
+    /// update, adjust that catch.
+    /// </summary>
+    [Fact]
+    public void Disposed_container_names_itself_IServiceProvider()
+    {
+        var root = new ServiceCollection().AddTransient<object>().BuildServiceProvider();
+        var scope = root.CreateScope();
+        root.Dispose();
+
+        Assert.Equal(nameof(IServiceProvider), Assert.Throws<ObjectDisposedException>(() => root.CreateScope()).ObjectName);
+        Assert.Equal(nameof(IServiceProvider), Assert.Throws<ObjectDisposedException>(() => scope.ServiceProvider.GetService<object>()).ObjectName);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static List<string> Names(IExtensions<IValueSource<string>> sources) => sources.GetAll().Select(s => s.Name).ToList();
 

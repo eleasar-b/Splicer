@@ -61,7 +61,7 @@ internal sealed record LoadedPlugin(
         catch (ObjectDisposedException ex) when (ex.ObjectName == nameof(IServiceProvider))
         {
             // Resolved without the host's lock: the plug-in was stopped meanwhile. Microsoft's container
-            // names itself IServiceProvider; the plug-in's own disposed objects still throw.
+            // names itself IServiceProvider (a test checks this); the plug-in's own disposed objects still throw.
             return [];
         }
 
