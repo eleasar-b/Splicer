@@ -102,6 +102,29 @@ public sealed class ExtensionTests
         Assert.True(result.WaitForCollection(TestHost.CollectionTimeout));
     }
 
+    /// <summary>An ObjectDisposedException from a plug-in's own service is reported, not taken for a stopped plug-in.</summary>
+    [Fact]
+    public void Disposed_object_in_a_plugin_service_is_reported()
+    {
+        using var sandbox = new PluginSandbox();
+        PluginEmitter.Emit(sandbox.Root, "Broken", PluginEmitter.Identity("6f1e2d3c-4b5a-4968-8776-655443322110", "Broken"));
+        using var host = TestHost.Create();
+        EmittedPluginServices.Registrations = s => s.AddTransient<IValueSource<string>>(_ => throw new ObjectDisposedException("HttpClient"));
+        try
+        {
+            host.LoadAll(sandbox.Root);
+        }
+        finally
+        {
+            EmittedPluginServices.Registrations = null;
+        }
+
+        var ex = Assert.Throws<ObjectDisposedException>(() => host.GetServices<IValueSource<string>>());
+
+        Assert.Equal("HttpClient", ex.ObjectName);
+        Assert.True(host.Unload("Broken").WaitForCollection(TestHost.CollectionTimeout));
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static List<string> Names(IExtensions<IValueSource<string>> sources) => sources.GetAll().Select(s => s.Name).ToList();
 

@@ -58,9 +58,11 @@ internal sealed record LoadedPlugin(
         {
             all = ServicePositions.Resolve(Services.CreateScope().ServiceProvider, serviceType, matching) ?? [];
         }
-        catch (ObjectDisposedException)
+        catch (ObjectDisposedException ex) when (ex.ObjectName == nameof(IServiceProvider))
         {
-            return []; // resolved without the host's lock: the plug-in was stopped meanwhile
+            // Resolved without the host's lock: the plug-in was stopped meanwhile. Microsoft's container
+            // names itself IServiceProvider; the plug-in's own disposed objects still throw.
+            return [];
         }
 
         return matching
