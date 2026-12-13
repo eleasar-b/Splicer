@@ -21,6 +21,23 @@ internal sealed class PluginTransitions(
     ExtensionRegistry extensionRegistry,
     IPluginHostEvents pluginHostEvents)
 {
+    /// <summary>Loads the plan's plug-ins like <see cref="Load"/> and throws if any of them failed.</summary>
+    /// <param name="plan">The load plan, dependencies first.</param>
+    /// <param name="unloadResult">The unload of the old generation when reloading, for the exception.</param>
+    /// <param name="failedEarlier">Plug-ins that failed before the plan (error by key).</param>
+    /// <returns>The loaded plug-ins.</returns>
+    /// <exception cref="PluginException">A plug-in failed; the exception lists the loaded ones.</exception>
+    public List<PluginDescriptor> LoadOrThrow(IReadOnlyList<PlannedLoad> plan, UnloadResult? unloadResult, IReadOnlyDictionary<string, string>? failedEarlier = null)
+    {
+        var (loaded, failures) = Load(plan, failedEarlier);
+        if (failures.Count > 0)
+        {
+            throw new PluginException(string.Join(Environment.NewLine, failures), loaded, unloadResult);
+        }
+
+        return loaded;
+    }
+
     /// <summary>
     /// Loads the plan's plug-ins in order. A plug-in that fails to start is skipped together with
     /// everything that depends on it; unrelated plug-ins are still loaded.

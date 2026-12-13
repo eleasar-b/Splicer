@@ -103,7 +103,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
         lock (_gateLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            LoadPlanned(_dependencyResolver.Plan(_pluginTable.Descriptors(), [pluginDescriptor]), unloadResult: null);
+            _pluginTransitions.LoadOrThrow(_dependencyResolver.Plan(_pluginTable.Descriptors(), [pluginDescriptor]), unloadResult: null);
             return pluginDescriptor;
         }
     }
@@ -143,7 +143,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             ObjectDisposedException.ThrowIf(_disposed, this);
             // By folder, not by key: a new release in a loaded folder may have changed its key
             descriptors.RemoveAll(d => _pluginTable.InLoadOrder.Any(p => PluginPaths.Comparer.Equals(p.Descriptor.Directory, d.Directory)));
-            return LoadPlanned(_dependencyResolver.Plan(_pluginTable.Descriptors(), descriptors, failed), unloadResult: null, failed);
+            return _pluginTransitions.LoadOrThrow(_dependencyResolver.Plan(_pluginTable.Descriptors(), descriptors, failed), unloadResult: null, failed);
         }
     }
 
@@ -190,7 +190,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             var plan = _dependencyResolver.Plan(remaining, fresh);
 
             var unloadResult = UnloadAll(order);
-            return new ReloadResult(unloadResult, LoadPlanned(plan, unloadResult));
+            return new ReloadResult(unloadResult, _pluginTransitions.LoadOrThrow(plan, unloadResult));
         }
     }
 
@@ -286,17 +286,6 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
         {
             return [.. _pluginTable.InLoadOrder];
         }
-    }
-
-    private List<PluginDescriptor> LoadPlanned(IReadOnlyList<PlannedLoad> plan, UnloadResult? unloadResult, Dictionary<string, string>? failed = null)
-    {
-        var (loaded, failures) = _pluginTransitions.Load(plan, failed);
-        if (failures.Count > 0)
-        {
-            throw new PluginException(string.Join(Environment.NewLine, failures), loaded, unloadResult);
-        }
-
-        return loaded;
     }
 
     private UnloadResult UnloadAll(List<string> order)

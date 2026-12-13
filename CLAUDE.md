@@ -17,8 +17,11 @@ exception messages, test names, commit messages and pull requests.
   `EByte.Splicer.Loading`); samples are `EByte.Splicer.Samples.<folder>`. The build enforces this
   (IDE0130). Group a project's files into subfolders by topic instead of keeping them flat; public
   API types that hosts and plug-in authors use every day stay in the root namespace.
-- **Variable names follow the type name**: `HttpClient httpClient`, `PluginDescriptor descriptor`
-  (a suffix of the type name is fine), not `client` or `d`. Short lambda parameters stay fine.
+- **Variable names follow the type name**: `HttpClient httpClient`, `PluginDescriptor pluginDescriptor`,
+  not `client`, `descriptor` or `d`. A role may come first to tell two apart (`hostServiceProvider`,
+  `providedVersion`). Conventions that stay: `ex` for exceptions, `e` for event args,
+  `IServiceCollection services`, `IEndpointRouteBuilder endpoints`, short lambda parameters, and
+  collections, delegates and primitives named after their role (`List<GraphNode> nodes`).
 - **XML documentation** on at least every public and protected member: types, constructors,
   properties, methods, events, interface members. The build enforces this (CS1591 is an error).
 - **Deliberate access modifiers.** Default to `internal` (or `private`); make something `public`
