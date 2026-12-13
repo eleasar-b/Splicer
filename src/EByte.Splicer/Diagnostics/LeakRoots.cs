@@ -1,6 +1,9 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Reflection;
 using System.Runtime.Loader;
 using EByte.Splicer.Loading;
+using EByte.Splicer.Telemetry;
 
 namespace EByte.Splicer.Diagnostics;
 
@@ -19,7 +22,20 @@ internal static class LeakRoots
         (typeof(AssemblyLoadContext), LeakKind.StaticField),
         (typeof(TaskScheduler), LeakKind.StaticField),
         (typeof(Console), LeakKind.StaticField),
+        (typeof(ActivitySource), LeakKind.TelemetryListener),
+        (typeof(MeterListener), LeakKind.TelemetryListener),
+        (typeof(DiagnosticListener), LeakKind.TelemetryListener),
     ];
+
+    /// <summary>
+    /// Gets the meters that are not disposed, one root each so the report can name the meter. They
+    /// come before everything else: listeners and framework statics also reach them.
+    /// </summary>
+    /// <returns>One root per meter.</returns>
+    public static IEnumerable<GraphRoot> Meters()
+    {
+        return PluginMeters.Published().Keys.Select(m => new GraphRoot($"Meter '{m.Name}'", LeakKind.Meter, m));
+    }
 
     /// <summary>Gets the static fields of the assemblies that host and plug-ins share.</summary>
     /// <param name="sharedAssemblies">The shared assembly names.</param>

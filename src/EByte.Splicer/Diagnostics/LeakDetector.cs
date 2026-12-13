@@ -41,7 +41,7 @@ internal sealed class LeakDetector(
         var causes = new List<LeakCause>();
         foreach (var graphRoot in Roots())
         {
-            causes.AddRange(objectGraphWalker.Walk(graphRoot).Select(Explain));
+            causes.AddRange(objectGraphWalker.Walk(graphRoot).Select(h => Explain(h, pluginKey)));
             if (causes.Count >= MaxCauses || objectGraphWalker.BudgetExceeded)
             {
                 break;
@@ -54,7 +54,7 @@ internal sealed class LeakDetector(
 
     private IEnumerable<GraphRoot> Roots()
     {
-        var roots = LeakRoots.SharedStatics(sharedAssemblies).Concat(LeakRoots.Framework());
+        var roots = LeakRoots.Meters().Concat(LeakRoots.SharedStatics(sharedAssemblies)).Concat(LeakRoots.Framework());
 
         // Host services before live plug-ins: every plug-in container also holds the exposed host
         // singletons, so a leak through a host service would otherwise be blamed on a plug-in.
@@ -68,7 +68,7 @@ internal sealed class LeakDetector(
             .Append(new GraphRoot("the plug-in host", LeakKind.Splicer, host));
     }
 
-    private static LeakCause Explain(GraphHit graphHit)
+    private static LeakCause Explain(GraphHit graphHit, string pluginKey)
     {
         if (graphHit.EventName is not null)
         {
@@ -86,6 +86,10 @@ internal sealed class LeakDetector(
         var description = graphHit.Kind switch
         {
             LeakKind.ThreadPoolWorkItem => $"A queued work item or task still references {graphHit.Target}. Cancel it in IPlugin.OnStopping.",
+            LeakKind.Meter => $"{graphHit.Root} still references plug-in '{pluginKey}' through {graphHit.Target}; " +
+                              "dispose it in IPlugin.OnStopping or keep SplicerOptions.DisposePluginMeters on.",
+            LeakKind.TelemetryListener => $"The {graphHit.Root} still references {graphHit.Target}. Dispose the plug-in's " +
+                                          "ActivityListener, MeterListener, ActivitySource or DiagnosticListener subscription in IPlugin.OnStopping.",
             LeakKind.HostService => $"A host service still references {graphHit.Target}.",
             LeakKind.OtherPlugin => $"The loaded plug-in '{graphHit.PluginKey}' still references {graphHit.Target}. " +
                                     "It should drop such references when IExtensions<T>.Changed reports Removed.",

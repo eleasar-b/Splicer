@@ -127,13 +127,25 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
   why. It searches shared static fields, process-wide events, timers, the thread pool, host
   services and the plug-ins that are still loaded for references into the unloaded plug-in and
   reports each chain with its kind (`EventHandler`, `Timer`, `ThreadPoolWorkItem`, `StaticField`,
-  `HostService`, `OtherPlugin`) and a path, for example:
+  `HostService`, `OtherPlugin`, `Meter`, `TelemetryListener`) and a path, for example:
   ```
   Plug-in 'Leaky' is still in memory: The event EByte.Splicer.Samples.HostContracts.HostEvents.Tick still has the
   handler Leaky.LeakyPlugin.OnTick. Remove it in IPlugin.OnStopping.
   ```
   A thread that is still running plug-in code cannot be seen from inside the process; the report
   then says so and points to `dotnet-dump gcroot`.
+- **Telemetry:** the runtime keeps every `Meter`, `ActivityListener`, `MeterListener` and
+  `DiagnosticListener` subscription in a process-wide list until it is disposed. A meter whose
+  observable instrument calls plug-in code therefore keeps the plug-in in memory; EF Core creates
+  such a meter and never disposes it. Splicer disposes these meters when it unloads the plug-in
+  (after `OnStopping` and the plug-in's container), unless `SplicerOptions.DisposePluginMeters` is
+  false. A meter counts as the plug-in's only if an instrument callback is plug-in code and no
+  callback is code of the host or another plug-in, so host meters with the same name stay. .NET has
+  no public API for an instrument's callback; Splicer reads it from a private field, and if a .NET
+  version moves it, no meter is disposed and a warning is traced. Listeners and subscriptions with
+  plug-in callbacks are not disposed automatically: dispose them in `OnStopping`. `DiagnoseLeaks()`
+  reports all of these as `Meter` or `TelemetryListener`. An `ActivitySource` or `DiagnosticListener`
+  the plug-in forgets to dispose does not hold it, because they keep no plug-in code.
 - **Hot reload:** `pluginHost.Reload("Greeter")` reloads a plug-in and its dependents from their folders.
   The new files are read and checked first, so a broken or incompatible DLL leaves the running
   version in place. If the new version fails while it starts (`OnStarted` throws), the old one is
@@ -175,7 +187,7 @@ full trust inside the host process. Only load plug-ins you trust.
 | `src/EByte.Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
 | `src/EByte.Splicer.AspNetCore.Abstractions` | `[SplicerWebPlugin]`, the web frontend of a plug-in |
 | `src/EByte.Splicer.AspNetCore` | Plug-in controllers and static files for ASP.NET Core: application parts added and removed at run time (`Controllers/`), route prefix per plug-in, per-request scopes and drain on unload (`Requests/`), cache cleanup (`Caches/`), static files (`StaticFiles/`) |
-| `samples/` | Namespaces `EByte.Splicer.Samples.<folder>`. Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` (controller plug-in with a frontend in `wwwroot`) and `SlowApi` (slow controller) with the web host `WebHost` |
+| `samples/` | Namespaces `EByte.Splicer.Samples.<folder>`. Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread`, `LeakyMeter`, `LeakyListener` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` (controller plug-in with a frontend in `wwwroot`) and `SlowApi` (slow controller) with the web host `WebHost` |
 | `tests/EByte.Splicer.Tests` | Tests for loading, plug-in references and unloading |
 | `tests/EByte.Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
 | `tests/PackageSmoke` | End-to-end test of the packed NuGet packages: plug-ins built with the SDK, loaded and unloaded by a host |

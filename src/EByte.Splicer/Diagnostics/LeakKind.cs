@@ -21,6 +21,19 @@ public enum LeakKind
     /// <summary>A plug-in that is still loaded references the unloaded plug-in.</summary>
     OtherPlugin,
 
+    /// <summary>
+    /// A meter that is not disposed has an instrument whose callback is plug-in code. The runtime keeps
+    /// every meter in a process-wide list until it is disposed.
+    /// </summary>
+    Meter,
+
+    /// <summary>
+    /// A process-wide telemetry list still references the plug-in: an <c>ActivityListener</c>,
+    /// <c>MeterListener</c> or <c>DiagnosticListener</c> subscription with plug-in callbacks that was
+    /// not disposed, or an <c>ActivitySource</c> with plug-in tags.
+    /// </summary>
+    TelemetryListener,
+
     /// <summary>Splicer itself still references the plug-in. This is a bug in Splicer.</summary>
     Splicer,
 }

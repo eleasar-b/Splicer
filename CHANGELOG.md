@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Splicer disposes a plug-in's meters when it unloads the plug-in: every `Meter` with an observable
+  instrument whose callback is plug-in code, and no callback of the host or another plug-in. The
+  runtime keeps undisposed meters in a process-wide list, so such a meter (EF Core creates one and
+  never disposes it) kept the plug-in in memory. `SplicerOptions.DisposePluginMeters` (default true)
+  turns this off. If the step fails, a warning is traced and unloading goes on.
+- `UnloadResult.DiagnoseLeaks()` reports undisposed meters as `LeakKind.Meter` with the meter's
+  name, and undisposed `ActivityListener`, `MeterListener` and `DiagnosticListener` subscriptions
+  with plug-in callbacks as `LeakKind.TelemetryListener`.
+
 ## 0.4.0
 
 ### Breaking changes
