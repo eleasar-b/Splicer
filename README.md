@@ -29,7 +29,7 @@ keeps assemblies that the host provides out of the plug-in folder and can copy t
 the host's plug-in directory after each build:
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.4.0">
+<Project Sdk="EByte.Splicer.Sdk/0.5.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <SplicerDeployDirectory>../MyApp/bin/Debug/net11.0/plugins</SplicerDeployDirectory>
