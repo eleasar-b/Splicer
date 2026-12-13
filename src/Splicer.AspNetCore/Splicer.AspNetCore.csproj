@@ -6,6 +6,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Splicer/Splicer.csproj" />
+    <ProjectReference Include="../Splicer.AspNetCore.Abstractions/Splicer.AspNetCore.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Splicer.AspNetCore.Tests" />

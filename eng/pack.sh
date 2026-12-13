@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packs EByte.Splicer.Abstractions, EByte.Splicer, EByte.Splicer.Sdk and EByte.Splicer.AspNetCore
+# Packs EByte.Splicer.Abstractions, EByte.Splicer, EByte.Splicer.Sdk, EByte.Splicer.AspNetCore.Abstractions and EByte.Splicer.AspNetCore
 # into artifacts/packages and writes the package version to artifacts/packages/version.txt.
 #
 # Usage: eng/pack.sh                    version from src/Directory.Build.props (VersionPrefix)
@@ -18,7 +18,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 rm -rf artifacts/packages
-for project in Splicer.Abstractions Splicer Splicer.Sdk Splicer.AspNetCore; do
+for project in Splicer.Abstractions Splicer Splicer.Sdk Splicer.AspNetCore.Abstractions Splicer.AspNetCore; do
   dotnet pack "src/$project/$project.csproj" -c Release -o artifacts/packages ${args[@]+"${args[@]}"}
 done
 

@@ -3,9 +3,6 @@ namespace Splicer;
 /// <summary>Reads and checks a plug-in's identity from its main assembly's <see cref="SplicerPluginAttribute"/>.</summary>
 internal static class PluginIdentityReader
 {
-    // Characters that would be decoded or cut off when the path becomes part of a URL
-    private static readonly char[] s_urlSpecial = ['%', '?', '#', ':'];
-
     /// <summary>Reads and checks the main assembly's <see cref="SplicerPluginAttribute"/>.</summary>
     /// <param name="main">The main assembly.</param>
     /// <returns>A descriptor with the identity and metadata set.</returns>
@@ -45,8 +42,7 @@ internal static class PluginIdentityReader
             Key = attribute.Key,
             DisplayName = string.IsNullOrWhiteSpace(attribute.DisplayName) ? attribute.Key : attribute.DisplayName,
             Version = attribute.Version ?? WithoutBuildMetadata(main.InformationalVersion) ?? main.Identity.Version.ToString(),
-            Icon = WebPath(main, nameof(attribute.Icon), attribute.Icon),
-            FrontendEntry = WebPath(main, nameof(attribute.FrontendEntry), attribute.FrontendEntry),
+            AssemblyAttributes = main.Attributes,
         };
     }
 
@@ -54,25 +50,4 @@ internal static class PluginIdentityReader
     private static string? WithoutBuildMetadata(string? version)
         => version?.IndexOf('+', StringComparison.Ordinal) is > 0 and var plus ? version[..plus] : version;
 
-    /// <summary>Checks that a path from the attribute stays inside <c>wwwroot</c> and normalizes it to forward slashes.</summary>
-    private static string? WebPath(AssemblyFacts main, string name, string? path)
-    {
-        if (path is null)
-        {
-            return null;
-        }
-
-        var normalized = path.Replace('\\', '/');
-        if (normalized.Length == 0
-            || normalized.StartsWith('/')
-            || Path.IsPathRooted(path)
-            || normalized.IndexOfAny(s_urlSpecial) >= 0
-            || normalized.Split('/').Any(s => s is "" or "." or ".."))
-        {
-            throw new PluginException(
-                $"'{main.Path}': {name} '{path}' must be a relative path inside wwwroot without '%', '?', '#' or ':', such as 'icon.svg'.");
-        }
-
-        return normalized;
-    }
 }

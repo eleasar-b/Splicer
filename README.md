@@ -51,7 +51,7 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
   - Every plug-in identifies itself with an assembly attribute:
     ```csharp
     [assembly: SplicerPlugin("3f6c1a2e-8d4b-4f0a-9c3e-5b7d2e1f0a9c", "EByte.Postgres",
-        DisplayName = "PostgreSQL", Icon = "icon.svg", FrontendEntry = "index.js")]
+        DisplayName = "PostgreSQL")]
     ```
     The **id** (a GUID) is the plug-in's identity and never changes; attach persisted data,
     permissions and licenses to it. The **key** is its address and namespace: you unload and
@@ -60,8 +60,10 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
     key is recognized by its id. Keys are dot-separated segments of ASCII letters and digits, each
     starting with a letter (at most 64 characters), compared case-insensitively. Loading a plug-in
     whose id or key is already in use fails. `DisplayName`, `Version` (default: the assembly's
-    informational version), `Icon` and `FrontendEntry` (paths inside `wwwroot`) are optional; all of
-    it is on `PluginDescriptor`. A contract package needs no attribute: its key is its folder name.
+    informational version) are optional; all of it is on `PluginDescriptor`. Web plug-ins
+    describe their frontend with a separate attribute of the ASP.NET Core integration
+    (`[assembly: SplicerWebPlugin]`, see [docs/aspnetcore.md](docs/aspnetcore.md)); the core knows
+    nothing about the web. A contract package needs no attribute: its key is its folder name.
 - **Shared assemblies** (`Splicer.Abstractions`, Microsoft DI and any the host names) come from
   the default context.
 - **Contracts:** an assembly with interfaces for other plug-ins is marked with

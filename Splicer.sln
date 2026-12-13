@@ -57,6 +57,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Faulty", "samples\Faulty\Fa
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LoudGreeter", "samples\LoudGreeter\LoudGreeter.csproj", "{B9978099-19D7-4494-A641-D6A66659A073}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Splicer.AspNetCore.Abstractions", "src\Splicer.AspNetCore.Abstractions\Splicer.AspNetCore.Abstractions.csproj", "{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -355,6 +357,18 @@ Global
 		{B9978099-19D7-4494-A641-D6A66659A073}.Release|x64.Build.0 = Release|Any CPU
 		{B9978099-19D7-4494-A641-D6A66659A073}.Release|x86.ActiveCfg = Release|Any CPU
 		{B9978099-19D7-4494-A641-D6A66659A073}.Release|x86.Build.0 = Release|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Debug|x64.Build.0 = Debug|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Debug|x86.Build.0 = Debug|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Release|x64.ActiveCfg = Release|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Release|x64.Build.0 = Release|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Release|x86.ActiveCfg = Release|Any CPU
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -384,5 +398,6 @@ Global
 		{9C33EBBF-63CD-49DC-82C7-EB1CF6395A7A} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{47915775-5144-45F3-B72B-36CF066E546F} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{B9978099-19D7-4494-A641-D6A66659A073} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
+		{5B7CBEC3-8143-4B60-9EDE-933C678E2B35} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

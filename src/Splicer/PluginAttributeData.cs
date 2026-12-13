@@ -10,10 +10,4 @@ internal sealed record PluginAttributeData(string? Id, string? Key)
 
     /// <summary>Gets the version, if set.</summary>
     public string? Version { get; init; }
-
-    /// <summary>Gets the icon path relative to <c>wwwroot</c>, if set.</summary>
-    public string? Icon { get; init; }
-
-    /// <summary>Gets the frontend entry module path relative to <c>wwwroot</c>, if set.</summary>
-    public string? FrontendEntry { get; init; }
 }

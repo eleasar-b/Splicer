@@ -8,11 +8,16 @@
   (`AddPluginControllers`, `MapPluginControllers`). See [docs/aspnetcore.md](docs/aspnetcore.md).
 - Plug-in identity: `[assembly: SplicerPlugin("<GUID>", "<Key>")]` gives every plug-in an id that
   never changes and a programming key (such as `EByte.Postgres`) that is its address and namespace.
-  Optional `DisplayName`, `Version`, `Icon` and `FrontendEntry`. All of it is on `PluginDescriptor`
-  and `PluginInfo`. Loading a plug-in whose id or key is already in use fails.
+  Optional `DisplayName` and `Version`. All of it is on `PluginDescriptor` and `PluginInfo`. Loading a plug-in whose id or key is already in use fails.
 - `EByte.Splicer.AspNetCore`: plug-in controller routes are put below `PluginControllerOptions.RoutePrefix`
   (default `api/[plugin]`, the key in lower case). `MapPluginStaticFiles("/apps")` serves each
   plug-in's `wwwroot` at `/apps/{key}/`, with 404 after unload and `ETag`/`no-cache` cache busting.
+- `EByte.Splicer.AspNetCore.Abstractions`: `[assembly: SplicerWebPlugin(FrontendEntry = …, Icon = …)]`
+  describes a plug-in's web frontend; `EByte.Splicer.AspNetCore` offers it as the extension
+  properties `PluginDescriptor.FrontendEntry` and `PluginDescriptor.Icon`. Invalid paths are ignored
+  with a warning.
+- `PluginDescriptor.AssemblyAttributes`: every attribute of the main assembly, read from its metadata
+  as plain values, so host integrations can read attributes of their own without loading the plug-in.
 - `EByte.Splicer.Sdk`: `wwwroot/**` is copied into the plug-in folder (`SplicerCopyWwwroot`);
   optional `npm run build` before each build (`SplicerNpmBuild`).
 - `PluginException.Loaded` and `PluginException.Unloaded`: when a plug-in fails to start during
@@ -39,7 +44,6 @@
   depend on it stay unloaded, the others are loaded. The `PluginException` is thrown at the end.
 - A plug-in folder with two files that contain the same assembly (such as a `MyPlugin.old.dll`
   backup) is rejected with a `PluginException` that names both files.
-- `Icon` and `FrontendEntry` must not contain `%`, `?`, `#` or `:`.
 - `PluginDescriptor.Version` drops the build metadata (`+<commit>`) of the informational version.
 - `PluginHost.GetService<T>()` resolves from a new scope of the plug-in's container, like
   `GetServices` and `IExtensions<T>.GetAll`: transient and scoped instances are the caller's to dispose.

@@ -15,13 +15,14 @@ internal static class PluginEmitter
     /// <param name="name">The assembly and folder name.</param>
     /// <param name="identity">The assembly's <see cref="SplicerPluginAttribute"/>, or null for none.</param>
     /// <param name="informationalVersion">The assembly's informational version, or null for none.</param>
+    /// <param name="attributes">More assembly attributes.</param>
     /// <returns>The plug-in folder.</returns>
-    public static string Emit(string root, string name, CustomAttributeBuilder? identity, string? informationalVersion = null)
+    public static string Emit(string root, string name, CustomAttributeBuilder? identity, string? informationalVersion = null, params CustomAttributeBuilder[] attributes)
     {
         var assembly = new PersistedAssemblyBuilder(new AssemblyName(name) { Version = new Version(1, 2, 3, 0) }, typeof(object).Assembly);
-        if (identity is not null)
+        foreach (var attribute in identity is null ? attributes : [identity, .. attributes])
         {
-            assembly.SetCustomAttribute(identity);
+            assembly.SetCustomAttribute(attribute);
         }
 
         if (informationalVersion is not null)
