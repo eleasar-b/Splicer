@@ -89,6 +89,22 @@ public sealed class FailureTests : IDisposable
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(host, "World"));
     }
 
+    /// <summary>A folder with a broken DLL does not keep the other plug-ins from loading.</summary>
+    [Fact]
+    public void Broken_folder_skips_only_that_folder()
+    {
+        using var sandbox = new PluginSandbox("Greeter");
+        var broken = Directory.CreateDirectory(sandbox["Broken"]).FullName;
+        File.WriteAllBytes(Path.Combine(broken, "Broken.dll"), [1, 2, 3]);
+        using var host = TestHost.Create();
+
+        var ex = Assert.Throws<PluginException>(() => host.LoadAll(sandbox.Root));
+
+        Assert.Contains("Broken", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(["Greeter"], ex.Loaded.Select(p => p.Key));
+        Assert.Equal(["Greeter"], host.Plugins.Select(p => p.Key));
+    }
+
     /// <summary>When the new generation fails to start, the caller still gets the old one's unload result.</summary>
     [Fact]
     public void Failed_reload_returns_the_old_generation()

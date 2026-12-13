@@ -17,7 +17,7 @@ public sealed class ContractTests
     public void Contract_version_policy(string provided, string referenced, bool expected)
         => Assert.Equal(expected, ContractVersionPolicy.IsCompatible(Version.Parse(provided), Version.Parse(referenced)));
 
-    /// <summary>A plug-in built against an incompatible contract version is rejected on load.</summary>
+    /// <summary>A plug-in built against an incompatible contract version is skipped on load; the others load.</summary>
     [Fact]
     public void Plugin_built_against_other_major_version_is_rejected()
     {
@@ -28,7 +28,8 @@ public sealed class ContractTests
 
         Assert.Contains("Greeter.Contracts 2.0.0.0", ex.Message, StringComparison.Ordinal);
         Assert.Contains("Greeter.Contracts 1.2.0.0", ex.Message, StringComparison.Ordinal);
-        Assert.Empty(host.Plugins);
+        Assert.Equal(["Greeter"], ex.Loaded.Select(p => p.Key));
+        Assert.Equal(["Greeter"], host.Plugins.Select(p => p.Key));
     }
 
     /// <summary>Several plug-ins implement the same contract from a contract package.</summary>
