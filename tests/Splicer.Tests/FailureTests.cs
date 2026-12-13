@@ -150,21 +150,44 @@ public sealed class FailureTests : IDisposable
     [Fact]
     public void Failed_watched_reload_loads_the_dependents_again()
     {
-        using var sandbox = new PluginSandbox("Faulty", "LoudGreeter", "Greeter");
-        // Faulty ships the Greeter contract, so LoudGreeter depends on it
-        File.Move(Path.Combine(sandbox["Greeter"], "Greeter.Contracts.dll"), Path.Combine(sandbox["Faulty"], "Greeter.Contracts.dll"));
-        Directory.Delete(sandbox["Greeter"], recursive: true);
-        File.Delete(Path.Combine(sandbox["Faulty"], "Faulty.deps.json")); // without it the whole folder is probed
+        using var sandbox = FaultyWithDependent();
         using var host = TestHost.Create();
         host.LoadAll(sandbox.Root);
         using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(500));
         FaultSwitches.ThrowOnStarted = true;
 
-        File.SetLastWriteTimeUtc(Path.Combine(sandbox["Faulty"], "Faulty.dll"), DateTime.UtcNow.AddMinutes(1));
+        Touch(sandbox, 1);
         Assert.True(SpinWait.SpinUntil(() => FaultSwitches.Stopped == 2, TimeSpan.FromSeconds(15)), "The reload did not fail.");
         FaultSwitches.ThrowOnStarted = false;
 
         Assert.False(host.IsLoaded("LoudGreeter"));
+        Assert.True(SpinWait.SpinUntil(() => host.IsLoaded("Faulty") && host.IsLoaded("LoudGreeter"), TimeSpan.FromSeconds(15)), "LoudGreeter was not loaded again.");
+    }
+
+    /// <summary>When a failed watched reload is fixed only after the watcher gave up, the dependents are loaded again too.</summary>
+    [Fact]
+    public void Failed_watched_reload_fixed_later_loads_the_dependents_again()
+    {
+        using var sandbox = FaultyWithDependent();
+        using var host = TestHost.Create();
+        host.LoadAll(sandbox.Root);
+        using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(100));
+        using var gaveUp = new ManualResetEventSlim();
+        watcher.ReloadFailed += (_, e) =>
+        {
+            if (Path.GetFileName(e.Directory) == "Faulty")
+            {
+                gaveUp.Set();
+            }
+        };
+        FaultSwitches.ThrowOnStarted = true;
+
+        Touch(sandbox, 1);
+        Assert.True(gaveUp.Wait(TimeSpan.FromSeconds(15)), "The watcher did not give up on Faulty.");
+        Thread.Sleep(TimeSpan.FromSeconds(1)); // let any retries still pending run out, as with a fix deployed much later
+        FaultSwitches.ThrowOnStarted = false;
+        Touch(sandbox, 2); // the fixed version is deployed
+
         Assert.True(SpinWait.SpinUntil(() => host.IsLoaded("Faulty") && host.IsLoaded("LoudGreeter"), TimeSpan.FromSeconds(15)), "LoudGreeter was not loaded again.");
     }
 
@@ -226,4 +249,18 @@ public sealed class FailureTests : IDisposable
         Assert.Empty(host.Plugins);
         Assert.Throws<ObjectDisposedException>(() => host.Load(sandbox["Greeter"]));
     }
+
+    /// <summary>Makes a sandbox where Faulty ships the Greeter contract, so LoudGreeter depends on it.</summary>
+    private static PluginSandbox FaultyWithDependent()
+    {
+        var sandbox = new PluginSandbox("Faulty", "LoudGreeter", "Greeter");
+        File.Move(Path.Combine(sandbox["Greeter"], "Greeter.Contracts.dll"), Path.Combine(sandbox["Faulty"], "Greeter.Contracts.dll"));
+        Directory.Delete(sandbox["Greeter"], recursive: true);
+        File.Delete(Path.Combine(sandbox["Faulty"], "Faulty.deps.json")); // without it the whole folder is probed
+        return sandbox;
+    }
+
+    /// <summary>Changes Faulty.dll's write time, as a new deployment would.</summary>
+    private static void Touch(PluginSandbox sandbox, int minutesAhead)
+        => File.SetLastWriteTimeUtc(Path.Combine(sandbox["Faulty"], "Faulty.dll"), DateTime.UtcNow.AddMinutes(minutesAhead));
 }
