@@ -74,6 +74,30 @@ public sealed class FailureTests : IDisposable
         Assert.True(TestHost.CollectUntil(() => !TestHost.IsAssemblyLoaded("Faulty")), "The failed plug-in is still in memory.");
     }
 
+    /// <summary>Other threads do not get services from a plug-in that is still starting; the starting thread does.</summary>
+    [Fact]
+    public void Starting_plugin_is_hidden_from_other_threads()
+    {
+        using var sandbox = new PluginSandbox("Faulty");
+        using var host = TestHost.Create();
+        int? onStartingThread = null;
+        int? onOtherThread = null;
+        FaultSwitches.Starting = () =>
+        {
+            onStartingThread = host.GetServices<ICommand>().Count;
+            var other = new Thread(() => onOtherThread = host.GetServices<ICommand>().Count);
+            other.UnsafeStart(); // no ExecutionContext from the plug-in's start
+            other.Join();
+        };
+        FaultSwitches.ThrowOnStarted = true;
+
+        Assert.Throws<PluginException>(() => host.Load(sandbox["Faulty"]));
+
+        Assert.Equal(1, onStartingThread);
+        Assert.Equal(0, onOtherThread);
+        Assert.True(TestHost.CollectUntil(() => !TestHost.IsAssemblyLoaded("Faulty")), "The failed plug-in is still in memory.");
+    }
+
     /// <summary>A plug-in that fails to start does not keep unrelated plug-ins from loading.</summary>
     [Fact]
     public void Failed_start_skips_only_the_failed_plugin()

@@ -19,7 +19,7 @@ namespace Splicer;
 public sealed class PluginHost : IDisposable, IPluginHostEvents
 {
     private readonly Lock _gate = new();
-    private readonly PluginTable _plugins = new();
+    private readonly PluginTable _plugins;
     private readonly HashSet<string> _shared;
     private readonly DependencyResolver _resolver;
     private readonly ExtensionRegistry _extensions;
@@ -40,6 +40,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <param name="hostServices">The host's registrations.</param>
     internal PluginHost(SplicerOptions options, IServiceProvider? hostProvider, IEnumerable<ServiceDescriptor>? hostServices)
     {
+        _plugins = new PluginTable(_gate);
         _shared = options.AllSharedAssemblies();
         _resolver = new DependencyResolver(_shared);
         _extensions = new ExtensionRegistry(_plugins.ResolveAll);

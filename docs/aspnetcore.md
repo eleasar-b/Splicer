@@ -185,7 +185,7 @@ When a plug-in is being unloaded (`PluginUnloading`), Splicer
 
 Unloading runs while the plug-in host holds its lock. `IExtensions<T>.GetAll()` and
 `PluginHost.GetServices<T>()` do not take that lock, so requests can call them during an unload;
-they no longer return the plug-in that is being unloaded. A plug-in request that calls any other
+they do not return a plug-in that is being unloaded or is still starting. A plug-in request that calls any other
 `PluginHost` member during that time waits for the unload, so the drain times out; avoid calling
 those from plug-in controllers. Plug-ins are drained one after the other, so unloading a plug-in with
 dependents can take up to `DrainTimeout` once per plug-in. `Timeout.InfiniteTimeSpan` waits until

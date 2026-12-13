@@ -54,6 +54,7 @@ internal sealed class PluginTransitions(
                 continue;
             }
 
+            plugins.PublishStarted();
             loaded.Add(step.Plugin);
             foreach (var error in extensions.Notify(plugins[step.Plugin.Key], ExtensionChange.Added))
             {

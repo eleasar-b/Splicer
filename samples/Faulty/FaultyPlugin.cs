@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Samples.HostContracts;
 using Splicer;
 
@@ -9,8 +10,16 @@ namespace Faulty;
 public sealed class FaultyPlugin : PluginBase<AsyncOnlyService>
 {
     /// <inheritdoc />
+    public override void ConfigureServices(IServiceCollection services)
+    {
+        base.ConfigureServices(services);
+        services.AddSingleton<ICommand, FaultyCommand>();
+    }
+
+    /// <inheritdoc />
     public override void OnStarted(IServiceProvider services)
     {
+        FaultSwitches.Starting?.Invoke();
         base.OnStarted(services);
         if (FaultSwitches.ThrowOnStarted)
         {
