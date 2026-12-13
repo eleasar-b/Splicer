@@ -106,6 +106,28 @@ public sealed class FailureTests : IDisposable
         Assert.True(ex.Unloaded.WaitForCollection(TestHost.CollectionTimeout));
     }
 
+    /// <summary>When a watched reload fails to start, the dependents are loaded again once the plug-in starts.</summary>
+    [Fact]
+    public void Failed_watched_reload_loads_the_dependents_again()
+    {
+        using var sandbox = new PluginSandbox("Faulty", "LoudGreeter", "Greeter");
+        // Faulty ships the Greeter contract, so LoudGreeter depends on it
+        File.Move(Path.Combine(sandbox["Greeter"], "Greeter.Contracts.dll"), Path.Combine(sandbox["Faulty"], "Greeter.Contracts.dll"));
+        Directory.Delete(sandbox["Greeter"], recursive: true);
+        File.Delete(Path.Combine(sandbox["Faulty"], "Faulty.deps.json")); // without it the whole folder is probed
+        using var host = TestHost.Create();
+        host.LoadAll(sandbox.Root);
+        using var watcher = new PluginWatcher(host, sandbox.Root, TimeSpan.FromMilliseconds(500));
+        FaultSwitches.ThrowOnStarted = true;
+
+        File.SetLastWriteTimeUtc(Path.Combine(sandbox["Faulty"], "Faulty.dll"), DateTime.UtcNow.AddMinutes(1));
+        Assert.True(SpinWait.SpinUntil(() => FaultSwitches.Stopped == 2, TimeSpan.FromSeconds(15)), "The reload did not fail.");
+        FaultSwitches.ThrowOnStarted = false;
+
+        Assert.False(host.IsLoaded("LoudGreeter"));
+        Assert.True(SpinWait.SpinUntil(() => host.IsLoaded("Faulty") && host.IsLoaded("LoudGreeter"), TimeSpan.FromSeconds(15)), "LoudGreeter was not loaded again.");
+    }
+
     /// <summary>A host event handler that throws neither stops an unload halfway nor keeps a plug-in alive.</summary>
     [Fact]
     public void Throwing_unload_handler_does_not_stop_the_unload()

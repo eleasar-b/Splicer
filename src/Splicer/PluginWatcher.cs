@@ -91,8 +91,7 @@ public sealed class PluginWatcher : IDisposable
         _restartTimer.Dispose();
         lock (_processGate)
         {
-            // Waits for a running reload.
-        }
+        } // waits for a running reload
     }
 
     private void OnChanged(string path)
@@ -220,7 +219,8 @@ public sealed class PluginWatcher : IDisposable
     private void Apply(string folder, HashSet<string> handled)
     {
         var normalized = PluginPaths.Normalize(folder);
-        var current = _host.Plugins.FirstOrDefault(p => PluginPaths.Comparer.Equals(p.Directory, normalized));
+        var plugins = _host.Plugins; // before a reload unloads the dependents
+        var current = plugins.FirstOrDefault(p => PluginPaths.Comparer.Equals(p.Directory, normalized));
         if (current is not null && handled.Contains(current.Key))
         {
             return; // already reloaded as a dependent of another changed plug-in
@@ -263,7 +263,8 @@ public sealed class PluginWatcher : IDisposable
             if (transient && attempts < MaxAttempts)
             {
                 _attempts[folder] = attempts;
-                Schedule([folder]);
+                var gone = ex is PluginException { Unloaded: { } unloaded } ? unloaded.UnloadedPlugins : [];
+                Schedule([folder, .. plugins.Where(p => gone.Contains(p.Key, PluginKeyFormat.Comparer) && !_host.IsLoaded(p.Key)).Select(p => p.Directory)]);
                 return;
             }
 
