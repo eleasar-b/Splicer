@@ -1,11 +1,9 @@
 # Changelog
 
-## 0.2.0 (not released yet)
+## 0.3.0
 
 ### New
 
-- `EByte.Splicer.AspNetCore`: plug-ins add MVC controllers to a running ASP.NET Core application
-  (`AddPluginControllers`, `MapPluginControllers`). See [docs/aspnetcore.md](docs/aspnetcore.md).
 - Plug-in identity: `[assembly: SplicerPlugin("<GUID>", "<Key>")]` gives every plug-in an id that
   never changes and a programming key (such as `EByte.Postgres`) that is its address and namespace.
   Optional `DisplayName` and `Version`. All of it is on `PluginDescriptor` and `PluginInfo`. Loading a plug-in whose id or key is already in use fails.
@@ -49,9 +47,19 @@
   `GetServices` and `IExtensions<T>.GetAll`: transient and scoped instances are the caller's to dispose.
 - `EByte.Splicer.Sdk` copies `wwwroot` with its own targets instead of `Content` items, so a
   plug-in's web files no longer flow into projects that reference the plug-in project.
+- `LoadAll` also skips a folder that cannot be read (such as a broken DLL) and a plug-in whose
+  dependencies are missing or incompatible, together with the plug-ins that depend on it, instead of
+  loading nothing. The `PluginException` at the end lists the errors and the loaded plug-ins.
+  Duplicate keys or ids and circular dependencies still fail the whole call.
 
 ### Fixed
 
+- `IExtensions<T>.GetAll()` and `PluginHost.GetServices<T>()` no longer wait for the host's lock. A
+  request that called them while its plug-in was unloaded made the drain time out, or deadlock with
+  `Timeout.InfiniteTimeSpan`. They return neither a plug-in that is being unloaded nor one that is
+  still starting.
+- `PluginWatcher` loads the dependents of a plug-in again when its reload failed to start, once the
+  plug-in loads again, even if the fix is deployed much later.
 - `LoadAll` skips loaded folders by folder instead of by key, so a new release that changed its key
   no longer stops it.
 - Host services: an open generic whose constraints do not fit no longer stops a closed registration
@@ -65,6 +73,11 @@
   opened gives 404 instead of 500.
 - `EByte.Splicer.Sdk`: `node_modules` is no longer compiled, and a multi-targeted plug-in runs
   `npm run build` once instead of once per framework in parallel.
+
+## 0.2.0
+
+- `EByte.Splicer.AspNetCore`: plug-ins add MVC controllers to a running ASP.NET Core application
+  (`AddPluginControllers`, `MapPluginControllers`). See [docs/aspnetcore.md](docs/aspnetcore.md).
 
 ## 0.1.0
 
