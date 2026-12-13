@@ -1,4 +1,4 @@
-namespace Smoke.Greeter.Contracts;
+namespace EByte.Splicer.Smoke.Greeter.Contracts;
 
 /// <summary>The service that the Greeter plug-in offers to other plug-ins.</summary>
 public interface IGreeter

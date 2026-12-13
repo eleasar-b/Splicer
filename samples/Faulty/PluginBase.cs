@@ -1,7 +1,7 @@
+using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
-using Splicer;
 
-namespace Faulty;
+namespace EByte.Splicer.Samples.Faulty;
 
 /// <summary>
 /// A generic base class for entry points that registers and starts one service: Splicer must find

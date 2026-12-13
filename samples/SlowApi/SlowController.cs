@@ -1,8 +1,8 @@
+using EByte.Splicer;
+using EByte.Splicer.Samples.HostContracts;
 using Microsoft.AspNetCore.Mvc;
-using Samples.HostContracts;
-using Splicer;
 
-namespace SlowApi;
+namespace EByte.Splicer.Samples.SlowApi;
 
 /// <summary>Answers <c>GET /slow/{milliseconds}</c> after the given delay.</summary>
 [ApiController]

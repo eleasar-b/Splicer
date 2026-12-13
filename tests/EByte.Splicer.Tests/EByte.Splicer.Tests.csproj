@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="$(MsExtensionsVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/EByte.Splicer/EByte.Splicer.csproj" />
+    <ProjectReference Include="../../samples/HostContracts/HostContracts.csproj" />
+    <!-- Build only, do not reference: the tests load the plug-ins at run time -->
+    <ProjectReference Include="../../samples/Greeter/Greeter.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Shouter/Shouter.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Leaky/Leaky.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/ShouterV2/ShouterV2.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Formatting.Contracts/Formatting.Contracts.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/UpperCase/UpperCase.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Reverse/Reverse.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Pipeline/Pipeline.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/LeakyTimer/LeakyTimer.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/LeakyThread/LeakyThread.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Faulty/Faulty.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/LoudGreeter/LoudGreeter.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="EByte.Splicer.Tests.Support.PluginOutputAttribute">
+      <_Parameter1>$(SplicerPluginOutput)</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

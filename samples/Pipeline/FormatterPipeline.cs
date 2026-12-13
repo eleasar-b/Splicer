@@ -1,8 +1,8 @@
-using Formatting.Contracts;
-using Samples.HostContracts;
-using Splicer;
+using EByte.Splicer;
+using EByte.Splicer.Samples.Formatting.Contracts;
+using EByte.Splicer.Samples.HostContracts;
 
-namespace Pipeline;
+namespace EByte.Splicer.Samples.Pipeline;
 
 /// <summary>
 /// Applies all current formatters. It subscribes to <see cref="IExtensions{T}.Changed"/> and never

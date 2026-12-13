@@ -1,4 +1,4 @@
-namespace TodoApi;
+namespace EByte.Splicer.Samples.TodoApi;
 
 /// <summary>A scoped service: one instance per request, disposed when the request ends.</summary>
 public sealed class RequestStamp : IDisposable

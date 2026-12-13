@@ -1,6 +1,6 @@
-using Samples.HostContracts;
+using EByte.Splicer.Samples.HostContracts;
 
-namespace Faulty;
+namespace EByte.Splicer.Samples.Faulty;
 
 /// <summary>A command the host can find, to check when the Faulty plug-in becomes visible.</summary>
 internal sealed class FaultyCommand : ICommand

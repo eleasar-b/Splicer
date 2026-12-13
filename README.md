@@ -64,7 +64,7 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
     describe their frontend with a separate attribute of the ASP.NET Core integration
     (`[assembly: SplicerWebPlugin]`, see [docs/aspnetcore.md](docs/aspnetcore.md)); the core knows
     nothing about the web. A contract package needs no attribute: its key is its folder name.
-- **Shared assemblies** (`Splicer.Abstractions`, Microsoft DI and any the host names) come from
+- **Shared assemblies** (`EByte.Splicer.Abstractions`, Microsoft DI and any the host names) come from
   the default context.
 - **Contracts:** an assembly with interfaces for other plug-ins is marked with
   `[assembly: SplicerContract]`. The plug-in that ships it in its folder exports it.
@@ -128,7 +128,7 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
   reports each chain with its kind (`EventHandler`, `Timer`, `ThreadPoolWorkItem`, `StaticField`,
   `HostService`, `OtherPlugin`) and a path, for example:
   ```
-  Plug-in 'Leaky' is still in memory: The event Samples.HostContracts.HostEvents.Tick still has the
+  Plug-in 'Leaky' is still in memory: The event EByte.Splicer.Samples.HostContracts.HostEvents.Tick still has the
   handler Leaky.LeakyPlugin.OnTick. Remove it in IPlugin.OnStopping.
   ```
   A thread that is still running plug-in code cannot be seen from inside the process; the report
@@ -158,7 +158,7 @@ plug-ins cannot collide with each other or with the host. The controllers' actio
 container, with host services as a fallback. Unloading removes the actions (new requests get
 404), waits for in-flight requests and clears the framework caches that would otherwise keep the
 plug-in in memory. Details: [docs/aspnetcore.md](docs/aspnetcore.md). Try it with
-`dotnet run --project samples/Samples.WebHost`.
+`dotnet run --project samples/WebHost`.
 
 ## Security
 
@@ -169,21 +169,27 @@ full trust inside the host process. Only load plug-ins you trust.
 
 | Path | Contents |
 |---|---|
-| `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `IExtensions<T>`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
-| `src/Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer`, load context, metadata inspection, leak diagnostics (`Splicer.Diagnostics`) |
-| `src/Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
-| `src/Splicer.AspNetCore` | Plug-in controllers and static files for ASP.NET Core: application parts added and removed at run time, route prefix per plug-in, per-request scopes, drain on unload, cache cleanup |
-| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` (controller plug-in with a frontend in `wwwroot`) and `SlowApi` (slow controller) with the web host `Samples.WebHost` |
-| `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
-| `tests/Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
+| `src/EByte.Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `IExtensions<T>`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
+| `src/EByte.Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer` and the other public types; internals in `Metadata/`, `Loading/`, `Lifecycle/`, `Extensions/`, `Services/` and `Watching/`; leak diagnostics in `Diagnostics/` (`EByte.Splicer.Diagnostics`) |
+| `src/EByte.Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
+| `src/EByte.Splicer.AspNetCore.Abstractions` | `[SplicerWebPlugin]`, the web frontend of a plug-in |
+| `src/EByte.Splicer.AspNetCore` | Plug-in controllers and static files for ASP.NET Core: application parts added and removed at run time (`Controllers/`), route prefix per plug-in, per-request scopes and drain on unload (`Requests/`), cache cleanup (`Caches/`), static files (`StaticFiles/`) |
+| `samples/` | Namespaces `EByte.Splicer.Samples.<folder>`. Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` (controller plug-in with a frontend in `wwwroot`) and `SlowApi` (slow controller) with the web host `WebHost` |
+| `tests/EByte.Splicer.Tests` | Tests for loading, plug-in references and unloading |
+| `tests/EByte.Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
 | `tests/PackageSmoke` | End-to-end test of the packed NuGet packages: plug-ins built with the SDK, loaded and unloaded by a host |
-| `eng/pack.sh` | Packs all four packages into `artifacts/packages` |
+| `eng/pack.sh` | Packs all five packages into `artifacts/packages` |
 | `.github/workflows` | `ci.yml` (tests on Linux and Windows with .NET 11, packs, smoke-tests), `publish.yml` (release to nuget.org on a `v*` tag, see [docs/releasing.md](docs/releasing.md)) |
 
 ```sh
 dotnet test                                      # .NET 11 SDK
 eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"   # packages
 ```
+
+Every namespace starts with `EByte` and mirrors the folders: the project folder is the root
+namespace (`src/EByte.Splicer`), each subfolder adds a segment (`src/EByte.Splicer/Loading` is
+`EByte.Splicer.Loading`). The `*.Abstractions` packages share the namespace of the package they
+belong to (`EByte.Splicer`, `EByte.Splicer.AspNetCore`). The build checks this (IDE0130).
 
 See [CLAUDE.md](CLAUDE.md) for the coding rules and [CHANGELOG.md](CHANGELOG.md) for the changes
 between versions, including breaking ones.

@@ -12,6 +12,13 @@ exception messages, test names, commit messages and pull requests.
 
 - **One type per file.** Classes, records, structs, interfaces, enums, delegates and attributes
   each get their own file, named after the type. This includes nested helper types: move them out.
+- **Namespaces start with `EByte` and mirror the folders.** The project folder is the root
+  namespace (`src/EByte.Splicer`), each subfolder adds a segment (`src/EByte.Splicer/Loading` is
+  `EByte.Splicer.Loading`); samples are `EByte.Splicer.Samples.<folder>`. The build enforces this
+  (IDE0130). Group a project's files into subfolders by topic instead of keeping them flat; public
+  API types that hosts and plug-in authors use every day stay in the root namespace.
+- **Variable names follow the type name**: `HttpClient httpClient`, `PluginDescriptor descriptor`
+  (a suffix of the type name is fine), not `client` or `d`. Short lambda parameters stay fine.
 - **XML documentation** on at least every public and protected member: types, constructors,
   properties, methods, events, interface members. The build enforces this (CS1591 is an error).
 - **Deliberate access modifiers.** Default to `internal` (or `private`); make something `public`
@@ -25,7 +32,7 @@ exception messages, test names, commit messages and pull requests.
 
 ## Unload safety
 
-Code in `src/Splicer` must never keep a strong reference to plug-in objects, types or load
+Code in `src/EByte.Splicer` must never keep a strong reference to plug-in objects, types or load
 contexts after a plug-in is unloaded. Methods that touch plug-in types are marked
 `[MethodImpl(MethodImplOptions.NoInlining)]`. Every feature that hands plug-in objects around
 needs a test that unloads and calls `UnloadResult.WaitForCollection`.
@@ -38,6 +45,6 @@ eng/pack.sh --suffix dev                 # NuGet packages (net11.0)
 tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"   # end-to-end test of the packages
 ```
 
-The samples use the plug-in SDK's build logic straight from `src/Splicer.Sdk/Sdk`, so a change
+The samples use the plug-in SDK's build logic straight from `src/EByte.Splicer.Sdk/Sdk`, so a change
 there is covered by `dotnet test`. Releases: [docs/releasing.md](docs/releasing.md). Never push a
 release tag or publish packages without the maintainer's explicit go-ahead.

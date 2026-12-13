@@ -86,7 +86,7 @@ Set `SplicerShared`, `SplicerProjectKind` and the other properties below in the 
 | Property | Default | Meaning |
 |---|---|---|
 | `SplicerProjectKind` | `Plugin` | `Plugin` or `Contract`. |
-| `SplicerReferenceAbstractions` | `true` | Set to `false` to reference Splicer.Abstractions yourself. |
+| `SplicerReferenceAbstractions` | `true` | Set to `false` to reference EByte.Splicer.Abstractions yourself. |
 | `SplicerVersion` | SDK version | Version of `EByte.Splicer.Abstractions` to reference. |
 | `SplicerDeployDirectory` | empty | Host plug-in directory to copy the plug-in into after each build. |
 | `SplicerDeployFolderName` | assembly name | Folder name below `SplicerDeployDirectory`. Splicer expects the main assembly to be named like its folder. |

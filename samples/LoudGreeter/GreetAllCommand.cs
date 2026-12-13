@@ -1,8 +1,8 @@
-using Greeter.Contracts;
-using Samples.HostContracts;
-using Splicer;
+using EByte.Splicer;
+using EByte.Splicer.Samples.Greeter.Contracts;
+using EByte.Splicer.Samples.HostContracts;
 
-namespace LoudGreeter;
+namespace EByte.Splicer.Samples.LoudGreeter;
 
 /// <summary>Greets with every <see cref="IGreeter"/> of every loaded plug-in.</summary>
 /// <param name="greeters">All greeters.</param>

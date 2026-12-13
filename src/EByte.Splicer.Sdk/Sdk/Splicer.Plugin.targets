@@ -1,0 +1,163 @@
+<Project>
+  <!--
+    Build logic for Splicer plug-in projects. Imported after the project file and before the
+    targets of Microsoft.NET.Sdk.
+
+    Properties:
+      SplicerProjectKind           Plugin (default): a plug-in with an IPlugin implementation.
+                                   Contract: a contract assembly; gets [assembly: SplicerContract].
+      SplicerReferenceAbstractions true (default): reference EByte.Splicer.Abstractions at compile
+                                   time only. The host provides it at run time.
+      SplicerDeployDirectory       If set, the build output is copied to
+                                   $(SplicerDeployDirectory)/$(SplicerDeployFolderName)/. A project
+                                   with several target frameworks deploys each one to
+                                   $(SplicerDeployDirectory)/<framework>/$(SplicerDeployFolderName)/.
+                                   Files are copied over the folder; files that no longer exist in
+                                   the build output are not deleted there.
+      SplicerDeployFolderName      The plug-in folder name; defaults to the assembly name, which is
+                                   what Splicer expects for the main assembly.
+      SplicerCopyWwwroot           true (default): the files in the project's wwwroot folder are
+                                   copied to wwwroot in the build output, and so into the deployed
+                                   plug-in folder, where the host serves them. Files created by an
+                                   earlier step of the build (such as a frontend build) are included.
+      SplicerNpmBuild              false (default). true: runs `npm run build` in
+                                   $(SplicerNpmDirectory) before each build, after `npm install` if
+                                   node_modules does not exist yet. Let the npm build write its
+                                   output to wwwroot. node_modules is never compiled. A
+                                   multi-targeted project runs it once, in the outer build.
+      SplicerNpmDirectory          The folder with package.json; defaults to the project folder.
+
+    Item metadata:
+      SplicerShared="true"         On a ProjectReference or PackageReference whose assemblies come
+                                   from the host or from another plug-in at run time (host
+                                   contracts, other plug-ins' contracts). The reference is used for
+                                   compiling only; its files, and those of its package
+                                   dependencies, are not copied into the plug-in folder. The project
+                                   references of a shared project are not followed: mark them as
+                                   shared too.
+
+    This file is imported right after the project file. Set these properties and item metadata in
+    the project file or in Directory.Build.props; Directory.Build.targets is imported too late.
+  -->
+  <PropertyGroup>
+    <SplicerProjectKind Condition="'$(SplicerProjectKind)' == ''">Plugin</SplicerProjectKind>
+    <EnableDynamicLoading Condition="'$(SplicerProjectKind)' == 'Plugin' and '$(EnableDynamicLoading)' == ''">true</EnableDynamicLoading>
+    <SplicerReferenceAbstractions Condition="'$(SplicerReferenceAbstractions)' == ''">true</SplicerReferenceAbstractions>
+  </PropertyGroup>
+
+  <!-- With central package management the version must be given as VersionOverride (NU1008) -->
+  <ItemGroup Condition="'$(SplicerReferenceAbstractions)' == 'true' and '$(SplicerVersion)' != '' and '$(ManagePackageVersionsCentrally)' != 'true'">
+    <PackageReference Include="EByte.Splicer.Abstractions" Version="$(SplicerVersion)" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SplicerReferenceAbstractions)' == 'true' and '$(SplicerVersion)' != '' and '$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Include="EByte.Splicer.Abstractions" VersionOverride="$(SplicerVersion)" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(SplicerProjectKind)' == 'Contract'">
+    <AssemblyAttribute Include="EByte.Splicer.SplicerContractAttribute" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ExcludeAssets="runtime" also keeps the shared project's package dependencies out; its project
+         references come in as transitive project references and must be listed as shared themselves -->
+    <ProjectReference Update="@(ProjectReference->WithMetadataValue('SplicerShared', 'true'))" Private="false" ExcludeAssets="runtime" />
+    <SplicerSharedPackage Include="@(PackageReference->WithMetadataValue('SplicerShared', 'true'))" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <SplicerCopyWwwroot Condition="'$(SplicerCopyWwwroot)' == ''">true</SplicerCopyWwwroot>
+    <SplicerNpmDirectory Condition="'$(SplicerNpmDirectory)' == ''">$(MSBuildProjectDirectory)</SplicerNpmDirectory>
+  </PropertyGroup>
+
+  <!-- The plug-in SDK builds on Microsoft.NET.Sdk, which, unlike the Web SDK, does not skip node_modules:
+       its .cs files would be compiled and every file in it would become an item -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);**/node_modules/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <!-- Runs once per build: in the build of a project with one target framework, or in the outer build
+       of a multi-targeted one, before its inner builds start (which would otherwise run npm at the same
+       time on the same folder). Building one framework of a multi-targeted project on its own
+       (dotnet build -f) does not run it. -->
+  <Target Name="SplicerNpmBuild" BeforeTargets="BeforeBuild" Condition="'$(SplicerNpmBuild)' == 'true' and '$(TargetFrameworks)' == ''" DependsOnTargets="_SplicerRunNpm" />
+  <Target Name="SplicerNpmBuildOuter" BeforeTargets="DispatchToInnerBuilds" Condition="'$(SplicerNpmBuild)' == 'true'" DependsOnTargets="_SplicerRunNpm" />
+
+  <Target Name="_SplicerRunNpm">
+    <Exec Command="npm install" WorkingDirectory="$(SplicerNpmDirectory)" Condition="!Exists('$(SplicerNpmDirectory)/node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(SplicerNpmDirectory)" />
+  </Target>
+
+  <!-- wwwroot is copied by targets, not added as Content items: MSBuild hands Content items with
+       CopyToOutputDirectory on to every project that references the plug-in (even with
+       ReferenceOutputAssembly="false"), which put the plug-in's files into the host's wwwroot. The glob
+       is evaluated during the build, after SplicerNpmBuild has written its output. Other SDKs (Razor,
+       Web) may already have wwwroot items; they are removed for the same reason. -->
+  <Target Name="SplicerRemoveWwwrootItems" BeforeTargets="AssignTargetPaths" Condition="'$(SplicerCopyWwwroot)' == 'true' and '$(SplicerProjectKind)' == 'Plugin'">
+    <ItemGroup>
+      <None Remove="wwwroot/**" />
+      <Content Remove="wwwroot/**" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="SplicerCollectWwwroot" Condition="'$(SplicerCopyWwwroot)' == 'true' and '$(SplicerProjectKind)' == 'Plugin'">
+    <ItemGroup>
+      <_SplicerWwwrootFile Remove="@(_SplicerWwwrootFile)" />
+      <_SplicerWwwrootFile Include="wwwroot/**" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="SplicerCopyWwwroot" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="SplicerCollectWwwroot" Condition="'$(SplicerCopyWwwroot)' == 'true' and '$(SplicerProjectKind)' == 'Plugin'">
+    <Copy SourceFiles="@(_SplicerWwwrootFile)"
+          DestinationFiles="@(_SplicerWwwrootFile->'$(OutDir)wwwroot/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true">
+      <!-- Listed as written files, so that IncrementalClean deletes them once they leave wwwroot -->
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+
+  <Target Name="SplicerPublishWwwroot" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="SplicerCollectWwwroot" Condition="'$(SplicerCopyWwwroot)' == 'true' and '$(SplicerProjectKind)' == 'Plugin'">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_SplicerWwwrootFile)" RelativePath="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="SplicerValidateProject" BeforeTargets="CoreCompile">
+    <Error Condition="'$(SplicerProjectKind)' != 'Plugin' and '$(SplicerProjectKind)' != 'Contract'"
+           Code="SPLICER001"
+           Text="SplicerProjectKind must be 'Plugin' or 'Contract', not '$(SplicerProjectKind)'." />
+    <Error Condition="'$(SplicerReferenceAbstractions)' == 'true' and '$(SplicerVersion)' == ''"
+           Code="SPLICER002"
+           Text="SplicerVersion is empty, so EByte.Splicer.Abstractions cannot be referenced. Use the SDK with a version (Sdk=&quot;EByte.Splicer.Sdk/1.2.3&quot;), set SplicerVersion, or set SplicerReferenceAbstractions to false and reference EByte.Splicer.Abstractions yourself." />
+  </Target>
+
+  <!-- Drops the run-time files of shared packages before they are copied to the output folder -->
+  <Target Name="SplicerRemoveSharedPackageAssets" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_SplicerSharedPackageId Include="@(SplicerSharedPackage)" NuGetPackageId="%(Identity)" />
+      <RuntimeCopyLocalItems Remove="@(_SplicerSharedPackageId)" MatchOnMetadata="NuGetPackageId" MatchOnMetadataOptions="CaseInsensitive" />
+      <NativeCopyLocalItems Remove="@(_SplicerSharedPackageId)" MatchOnMetadata="NuGetPackageId" MatchOnMetadataOptions="CaseInsensitive" />
+      <ResourceCopyLocalItems Remove="@(_SplicerSharedPackageId)" MatchOnMetadata="NuGetPackageId" MatchOnMetadataOptions="CaseInsensitive" />
+      <RuntimeTargetsCopyLocalItems Remove="@(_SplicerSharedPackageId)" MatchOnMetadata="NuGetPackageId" MatchOnMetadataOptions="CaseInsensitive" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Copies the plug-in folder to the host's plug-in directory. Runs in each inner build of a
+       multi-targeted project, never in the outer one, which would copy every framework's folder. -->
+  <Target Name="SplicerDeploy" AfterTargets="Build" Condition="'$(SplicerDeployDirectory)' != '' and '$(IsCrossTargetingBuild)' != 'true'">
+    <PropertyGroup>
+      <SplicerDeployFolderName Condition="'$(SplicerDeployFolderName)' == ''">$(TargetName)</SplicerDeployFolderName>
+      <_SplicerDeployRoot>$(SplicerDeployDirectory)</_SplicerDeployRoot>
+      <_SplicerDeployRoot Condition="$(TargetFrameworks.Contains(';'))">$([MSBuild]::NormalizeDirectory('$(SplicerDeployDirectory)', '$(TargetFramework)'))</_SplicerDeployRoot>
+      <_SplicerDeployPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(_SplicerDeployRoot)', '$(SplicerDeployFolderName)'))</_SplicerDeployPath>
+      <_SplicerPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_SplicerPublishDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- IncrementalClean keeps the output folder free of stale files; a publish folder inside it is skipped -->
+      <_SplicerDeployFile Include="$(OutDir)**/*" Exclude="$(_SplicerPublishDir)**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SplicerDeployFile)"
+          DestinationFiles="@(_SplicerDeployFile->'$(_SplicerDeployPath)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="$(MSBuildProjectName) -> $(_SplicerDeployPath)" />
+  </Target>
+</Project>

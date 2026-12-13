@@ -1,6 +1,6 @@
-using Formatting.Contracts;
+using EByte.Splicer.Samples.Formatting.Contracts;
 
-namespace Reverse;
+namespace EByte.Splicer.Samples.Reverse;
 
 /// <summary>Reverses text.</summary>
 internal sealed class ReverseFormatter : IFormatter

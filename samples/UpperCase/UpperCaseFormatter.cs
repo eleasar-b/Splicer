@@ -1,6 +1,6 @@
-using Formatting.Contracts;
+using EByte.Splicer.Samples.Formatting.Contracts;
 
-namespace UpperCase;
+namespace EByte.Splicer.Samples.UpperCase;
 
 /// <summary>Upper-cases text.</summary>
 internal sealed class UpperCaseFormatter : IFormatter

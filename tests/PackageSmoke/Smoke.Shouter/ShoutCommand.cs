@@ -1,7 +1,7 @@
-using Smoke.Greeter.Contracts;
-using Smoke.HostContracts;
+using EByte.Splicer.Smoke.Greeter.Contracts;
+using EByte.Splicer.Smoke.HostContracts;
 
-namespace Smoke.Shouter;
+namespace EByte.Splicer.Smoke.Shouter;
 
 /// <summary>Greets loudly, using the Greeter plug-in.</summary>
 /// <param name="greeter">The greeter from the Greeter plug-in.</param>

@@ -5,13 +5,13 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Splicer.Abstractions", "src\Splicer.Abstractions\Splicer.Abstractions.csproj", "{1CA2EB1F-C4C4-43DF-AB78-E57DF70B7B82}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EByte.Splicer.Abstractions", "src\EByte.Splicer.Abstractions\EByte.Splicer.Abstractions.csproj", "{1CA2EB1F-C4C4-43DF-AB78-E57DF70B7B82}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Splicer", "src\Splicer\Splicer.csproj", "{BF10814A-92E7-487F-9E0F-E005F776385A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EByte.Splicer", "src\EByte.Splicer\EByte.Splicer.csproj", "{BF10814A-92E7-487F-9E0F-E005F776385A}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "samples", "samples", "{5D20AA90-6969-D8BD-9DCD-8634F4692FDA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Samples.HostContracts", "samples\Samples.HostContracts\Samples.HostContracts.csproj", "{732AF4E7-B3CD-4B31-8248-688BAFEF8F41}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HostContracts", "samples\HostContracts\HostContracts.csproj", "{732AF4E7-B3CD-4B31-8248-688BAFEF8F41}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Greeter.Contracts", "samples\Greeter.Contracts\Greeter.Contracts.csproj", "{B9E6A3F3-BE65-4172-AD2B-B7077A1AF2EF}"
 EndProject
@@ -23,7 +23,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Leaky", "samples\Leaky\Leak
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Splicer.Tests", "tests\Splicer.Tests\Splicer.Tests.csproj", "{018427A0-F3B0-4F18-B063-F2988443E94B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EByte.Splicer.Tests", "tests\EByte.Splicer.Tests\EByte.Splicer.Tests.csproj", "{018427A0-F3B0-4F18-B063-F2988443E94B}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Greeter.Contracts.V2", "samples\Greeter.Contracts.V2\Greeter.Contracts.V2.csproj", "{D2FE54AD-191D-4483-B297-872C02850270}"
 EndProject
@@ -41,23 +41,23 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeakyTimer", "samples\Leaky
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeakyThread", "samples\LeakyThread\LeakyThread.csproj", "{A482E025-D06D-478C-A0EE-ED2E68C5EB86}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Splicer.Sdk", "src\Splicer.Sdk\Splicer.Sdk.csproj", "{0A67A9C4-3D74-408F-9047-F27B561F9939}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EByte.Splicer.Sdk", "src\EByte.Splicer.Sdk\EByte.Splicer.Sdk.csproj", "{0A67A9C4-3D74-408F-9047-F27B561F9939}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Splicer.AspNetCore", "src\Splicer.AspNetCore\Splicer.AspNetCore.csproj", "{730C47F7-E9F4-42D1-84F2-864C32CB6FBD}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EByte.Splicer.AspNetCore", "src\EByte.Splicer.AspNetCore\EByte.Splicer.AspNetCore.csproj", "{730C47F7-E9F4-42D1-84F2-864C32CB6FBD}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Splicer.AspNetCore.Tests", "tests\Splicer.AspNetCore.Tests\Splicer.AspNetCore.Tests.csproj", "{43A50B33-05EE-4CE6-8B3E-270DA96DB7B0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EByte.Splicer.AspNetCore.Tests", "tests\EByte.Splicer.AspNetCore.Tests\EByte.Splicer.AspNetCore.Tests.csproj", "{43A50B33-05EE-4CE6-8B3E-270DA96DB7B0}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TodoApi", "samples\TodoApi\TodoApi.csproj", "{3B30DA0C-05E2-4FB7-BA8F-44831CFD7075}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SlowApi", "samples\SlowApi\SlowApi.csproj", "{E34FF94C-69A5-4513-A526-748B65040DCA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Samples.WebHost", "samples\Samples.WebHost\Samples.WebHost.csproj", "{9C33EBBF-63CD-49DC-82C7-EB1CF6395A7A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WebHost", "samples\WebHost\WebHost.csproj", "{9C33EBBF-63CD-49DC-82C7-EB1CF6395A7A}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Faulty", "samples\Faulty\Faulty.csproj", "{47915775-5144-45F3-B72B-36CF066E546F}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LoudGreeter", "samples\LoudGreeter\LoudGreeter.csproj", "{B9978099-19D7-4494-A641-D6A66659A073}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Splicer.AspNetCore.Abstractions", "src\Splicer.AspNetCore.Abstractions\Splicer.AspNetCore.Abstractions.csproj", "{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EByte.Splicer.AspNetCore.Abstractions", "src\EByte.Splicer.AspNetCore.Abstractions\EByte.Splicer.AspNetCore.Abstractions.csproj", "{5B7CBEC3-8143-4B60-9EDE-933C678E2B35}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

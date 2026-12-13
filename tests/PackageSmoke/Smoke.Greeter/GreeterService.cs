@@ -1,6 +1,6 @@
-using Smoke.Greeter.Contracts;
+using EByte.Splicer.Smoke.Greeter.Contracts;
 
-namespace Smoke.Greeter;
+namespace EByte.Splicer.Smoke.Greeter;
 
 /// <summary>Says hello.</summary>
 internal sealed class GreeterService : IGreeter

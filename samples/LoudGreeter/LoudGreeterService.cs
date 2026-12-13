@@ -1,6 +1,6 @@
-using Greeter.Contracts;
+using EByte.Splicer.Samples.Greeter.Contracts;
 
-namespace LoudGreeter;
+namespace EByte.Splicer.Samples.LoudGreeter;
 
 /// <summary>Greets loudly.</summary>
 internal sealed class LoudGreeterService : IGreeter

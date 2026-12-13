@@ -4,6 +4,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Splicer.AspNetCore.Abstractions/Splicer.AspNetCore.Abstractions.csproj" />
+    <ProjectReference Include="../../src/EByte.Splicer.AspNetCore.Abstractions/EByte.Splicer.AspNetCore.Abstractions.csproj" />
   </ItemGroup>
 </Project>

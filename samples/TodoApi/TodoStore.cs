@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace TodoApi;
+namespace EByte.Splicer.Samples.TodoApi;
 
 /// <summary>Keeps the to-do items in memory, for as long as the plug-in is loaded.</summary>
 public sealed class TodoStore

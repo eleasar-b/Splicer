@@ -1,8 +1,8 @@
+using EByte.Splicer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using Splicer;
 
-namespace TodoApi;
+namespace EByte.Splicer.Samples.TodoApi;
 
 /// <summary>The to-do API: list, get and add items.</summary>
 /// <param name="store">The plug-in's item store.</param>

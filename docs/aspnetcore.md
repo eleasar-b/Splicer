@@ -71,7 +71,7 @@ public sealed class TodosController(TodoStore store) : ControllerBase
 
 MVC finds the controllers in the plug-in's main assembly the usual way (public, non-abstract,
 named `*Controller` or marked `[Controller]`). Use attribute routing. The complete sample is `samples/TodoApi`, with the
-host `samples/Samples.WebHost`.
+host `samples/WebHost`.
 
 ## Routes
 
@@ -104,7 +104,7 @@ from the small `EByte.Splicer.AspNetCore.Abstractions` package. The core package
 about the web: Splicer reads every attribute of the main assembly from its metadata
 (`PluginDescriptor.AssemblyAttributes`), and this package offers the two paths as the extension
 properties `PluginDescriptor.FrontendEntry` and `PluginDescriptor.Icon` (namespace
-`Splicer.AspNetCore`). They are relative to `wwwroot`, so an application shell can build URLs such
+`EByte.Splicer.AspNetCore`). They are relative to `wwwroot`, so an application shell can build URLs such
 as `/apps/{key.ToLowerInvariant()}/{FrontendEntry}` and load the entry module with `import()`.
 A path that leaves `wwwroot` or contains `%`, `?`, `#` or `:` is ignored (null), and
 `MapPluginStaticFiles` logs a warning when such a plug-in is loaded.
@@ -204,7 +204,7 @@ components) is not synchronized with those changes.
 
 ASP.NET Core, MVC and System.Text.Json remember the types they have seen in process-wide caches.
 Each of them would keep an unloaded plug-in in memory; the integration tests
-(`tests/Splicer.AspNetCore.Tests`) check that the plug-in is really collected.
+(`tests/EByte.Splicer.AspNetCore.Tests`) check that the plug-in is really collected.
 
 | Cache | What Splicer does |
 |---|---|

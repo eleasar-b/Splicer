@@ -1,7 +1,7 @@
-using Formatting.Contracts;
-using Samples.HostContracts;
+using EByte.Splicer.Samples.Formatting.Contracts;
+using EByte.Splicer.Samples.HostContracts;
 
-namespace Reverse;
+namespace EByte.Splicer.Samples.Reverse;
 
 /// <summary>Makes the formatter available to the host.</summary>
 /// <param name="formatter">The plug-in's formatter.</param>

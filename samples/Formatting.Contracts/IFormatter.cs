@@ -1,4 +1,4 @@
-namespace Formatting.Contracts;
+namespace EByte.Splicer.Samples.Formatting.Contracts;
 
 /// <summary>An extension point that several plug-ins implement.</summary>
 public interface IFormatter

@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
-using Smoke.HostContracts;
-using Splicer;
+using EByte.Splicer;
+using EByte.Splicer.Smoke.HostContracts;
 
-namespace Smoke.Host;
+namespace EByte.Splicer.Smoke.Host;
 
 /// <summary>Loads the smoke-test plug-ins from the packages, uses them and unloads them.</summary>
 internal static class SmokeTest

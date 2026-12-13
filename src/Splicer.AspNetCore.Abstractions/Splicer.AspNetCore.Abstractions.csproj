@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Splicer.AspNetCore</RootNamespace>
-    <Description>The [SplicerWebPlugin] attribute, with which Splicer plug-ins describe their web frontend (entry module and icon) for EByte.Splicer.AspNetCore.</Description>
-    <PackageTags>$(PackageTags);aspnetcore</PackageTags>
-  </PropertyGroup>
-</Project>

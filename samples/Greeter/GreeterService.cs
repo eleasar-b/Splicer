@@ -1,8 +1,8 @@
-using Greeter.Contracts;
+using EByte.Splicer.Samples.Greeter.Contracts;
+using EByte.Splicer.Samples.HostContracts;
 using Microsoft.Extensions.Logging;
-using Samples.HostContracts;
 
-namespace Greeter;
+namespace EByte.Splicer.Samples.Greeter;
 
 /// <summary>
 /// Injects a host service and a host logger, and is disposed together with the plug-in's container.
