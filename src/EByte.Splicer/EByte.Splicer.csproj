@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Host side of Splicer: load plug-ins into collectible AssemblyLoadContexts, let them use each other through interfaces and unload them completely at run time, with leak diagnostics and hot reload.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EByte.Splicer.Abstractions/EByte.Splicer.Abstractions.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(MsExtensionsVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EByte.Splicer.Tests" />
+  </ItemGroup>
+</Project>

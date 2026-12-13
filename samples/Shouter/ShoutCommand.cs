@@ -1,7 +1,7 @@
-using Greeter.Contracts;
-using Samples.HostContracts;
+using EByte.Splicer.Samples.Greeter.Contracts;
+using EByte.Splicer.Samples.HostContracts;
 
-namespace Shouter;
+namespace EByte.Splicer.Samples.Shouter;
 
 /// <summary>
 /// Gets the Greeter plug-in's <see cref="IGreeter"/> injected and calls it directly (no proxy, no RPC).
@@ -10,5 +10,8 @@ namespace Shouter;
 internal sealed class ShoutCommand(IGreeter greeter) : ICommand
 {
     /// <inheritdoc />
-    public string Execute(string input) => greeter.Greet(input).ToUpperInvariant();
+    public string Execute(string input)
+    {
+        return greeter.Greet(input).ToUpperInvariant();
+    }
 }

@@ -1,10 +1,10 @@
+using EByte.Splicer;
+using EByte.Splicer.Samples.HostContracts;
 using Microsoft.Extensions.DependencyInjection;
-using Samples.HostContracts;
-using Splicer;
 
 [assembly: SplicerPlugin("cf6e839c-3b1f-4a62-ac16-8301eca0012e", "Leaky")]
 
-namespace Leaky;
+namespace EByte.Splicer.Samples.Leaky;
 
 /// <summary>Broken on purpose: subscribes to a static host event and forgets to unsubscribe.</summary>
 public sealed class LeakyPlugin : IPlugin
@@ -17,7 +17,10 @@ public sealed class LeakyPlugin : IPlugin
     }
 
     /// <inheritdoc />
-    public void OnStarted(IServiceProvider services) => HostEvents.Tick += OnTick;
+    public void OnStarted(IServiceProvider serviceProvider)
+    {
+        HostEvents.Tick += OnTick;
+    }
 
     /// <inheritdoc />
     public void OnStopping()
@@ -25,5 +28,8 @@ public sealed class LeakyPlugin : IPlugin
         // HostEvents.Tick -= OnTick; is missing on purpose.
     }
 
-    private void OnTick() => _ticks++;
+    private void OnTick()
+    {
+        _ticks++;
+    }
 }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>ASP.NET Core integration for Splicer: plug-ins add MVC controllers that appear when the plug-in is loaded and disappear, after in-flight requests have finished, when it is unloaded.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;mvc;controllers</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../EByte.Splicer/EByte.Splicer.csproj" />
+    <ProjectReference Include="../EByte.Splicer.AspNetCore.Abstractions/EByte.Splicer.AspNetCore.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EByte.Splicer.AspNetCore.Tests" />
+  </ItemGroup>
+</Project>

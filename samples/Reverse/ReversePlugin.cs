@@ -1,11 +1,11 @@
-using Formatting.Contracts;
+using EByte.Splicer;
+using EByte.Splicer.Samples.Formatting.Contracts;
+using EByte.Splicer.Samples.HostContracts;
 using Microsoft.Extensions.DependencyInjection;
-using Samples.HostContracts;
-using Splicer;
 
 [assembly: SplicerPlugin("ea7751ba-9a6d-4d96-9774-487aeaefc20c", "Reverse")]
 
-namespace Reverse;
+namespace EByte.Splicer.Samples.Reverse;
 
 /// <summary>One of several plug-ins that implement <see cref="IFormatter"/> from the Formatting contract package.</summary>
 public sealed class ReversePlugin : IPlugin

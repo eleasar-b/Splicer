@@ -1,6 +1,6 @@
-using Smoke.HostBase;
+using EByte.Splicer.Smoke.HostBase;
 
-namespace Smoke.HostContracts;
+namespace EByte.Splicer.Smoke.HostContracts;
 
 /// <summary>A command that the host looks up in all loaded plug-ins.</summary>
 public interface ICommand : IHostExtension

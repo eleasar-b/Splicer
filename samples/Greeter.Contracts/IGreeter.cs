@@ -1,4 +1,4 @@
-namespace Greeter.Contracts;
+namespace EByte.Splicer.Samples.Greeter.Contracts;
 
 /// <summary>Interface that the Greeter plug-in offers to other plug-ins.</summary>
 public interface IGreeter

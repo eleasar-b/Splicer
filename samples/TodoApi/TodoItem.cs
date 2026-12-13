@@ -1,4 +1,4 @@
-namespace TodoApi;
+namespace EByte.Splicer.Samples.TodoApi;
 
 /// <summary>A to-do item.</summary>
 /// <param name="Id">The item's id.</param>

@@ -1,7 +1,7 @@
+using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
-using Splicer;
 
-namespace Faulty;
+namespace EByte.Splicer.Samples.Faulty;
 
 /// <summary>
 /// A generic base class for entry points that registers and starts one service: Splicer must find
@@ -12,10 +12,16 @@ public abstract class PluginBase<TService> : IPlugin
     where TService : class
 {
     /// <inheritdoc />
-    public virtual void ConfigureServices(IServiceCollection services) => services.AddSingleton<TService>();
+    public virtual void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<TService>();
+    }
 
     /// <inheritdoc />
-    public virtual void OnStarted(IServiceProvider services) => services.GetRequiredService<TService>();
+    public virtual void OnStarted(IServiceProvider serviceProvider)
+    {
+        serviceProvider.GetRequiredService<TService>();
+    }
 
     /// <inheritdoc />
     public virtual void OnStopping()

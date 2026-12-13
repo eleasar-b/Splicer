@@ -64,7 +64,7 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
     describe their frontend with a separate attribute of the ASP.NET Core integration
     (`[assembly: SplicerWebPlugin]`, see [docs/aspnetcore.md](docs/aspnetcore.md)); the core knows
     nothing about the web. A contract package needs no attribute: its key is its folder name.
-- **Shared assemblies** (`Splicer.Abstractions`, Microsoft DI and any the host names) come from
+- **Shared assemblies** (`EByte.Splicer.Abstractions`, Microsoft DI and any the host names) come from
   the default context.
 - **Contracts:** an assembly with interfaces for other plug-ins is marked with
   `[assembly: SplicerContract]`. The plug-in that ships it in its folder exports it.
@@ -99,41 +99,41 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
       .ExposeHostService(typeof(ILogger<>))
       .SharedAssemblies.Add("MyApp.Contracts"));
 
-  var host = provider.GetRequiredService<PluginHost>();
-  host.PluginLoaded += (_, e) => Console.WriteLine($"Loaded {e.Plugin.Key}");
-  host.LoadAll("plugins");
-  var commands = host.GetServices<ICommand>();
+  var pluginHost = serviceProvider.GetRequiredService<PluginHost>();
+  pluginHost.PluginLoaded += (_, e) => Console.WriteLine($"Loaded {e.Plugin.Key}");
+  pluginHost.LoadAll("plugins");
+  var commands = pluginHost.GetServices<ICommand>();
   ```
 - **Lifecycle:** `IPlugin.ConfigureServices` → `OnStarted` → … → `OnStopping` → container disposed
   → load context unloaded. The host raises `PluginLoaded`, `PluginUnloading` and `PluginUnloaded`.
-- **Cascading unload:** `host.Unload("Greeter")` first stops and unloads every plug-in that depends
-  on it. `result.WaitForCollection()` checks that the assemblies are really gone from memory, and
-  `result.StillAlive` names the ones that are still being held.
+- **Cascading unload:** `pluginHost.Unload("Greeter")` first stops and unloads every plug-in that depends
+  on it. `unloadResult.WaitForCollection()` checks that the assemblies are really gone from memory, and
+  `unloadResult.StillAlive` names the ones that are still being held.
 - DLLs are loaded from a stream, so the files are not locked.
 - **Extension points:** a plug-in that wants *all* implementations of an interface (e.g. every
   `IFormatter`) injects `IExtensions<IFormatter>`. `GetAll()` returns the current implementations
   of all loaded plug-ins, without a dependency on each implementer. `Changed` reports `Added` after
   an implementer was loaded and `Removed` before one is unloaded. Do not store the instances;
   call `GetAll()` again. Handlers are removed automatically when the subscribing plug-in is
-  unloaded. The host gets the same view with `host.GetExtensions<T>()`.
+  unloaded. The host gets the same view with `pluginHost.GetExtensions<T>()`.
   ```csharp
   internal sealed class FormatterPipeline(IExtensions<IFormatter> formatters) : IPipeline
   {
       public string Run(string input) => formatters.GetAll().Aggregate(input, (text, f) => f.Format(text));
   }
   ```
-- **Leak diagnostics:** if `WaitForCollection()` returns false, `result.DiagnoseLeaks()` explains
+- **Leak diagnostics:** if `WaitForCollection()` returns false, `unloadResult.DiagnoseLeaks()` explains
   why. It searches shared static fields, process-wide events, timers, the thread pool, host
   services and the plug-ins that are still loaded for references into the unloaded plug-in and
   reports each chain with its kind (`EventHandler`, `Timer`, `ThreadPoolWorkItem`, `StaticField`,
   `HostService`, `OtherPlugin`) and a path, for example:
   ```
-  Plug-in 'Leaky' is still in memory: The event Samples.HostContracts.HostEvents.Tick still has the
+  Plug-in 'Leaky' is still in memory: The event EByte.Splicer.Samples.HostContracts.HostEvents.Tick still has the
   handler Leaky.LeakyPlugin.OnTick. Remove it in IPlugin.OnStopping.
   ```
   A thread that is still running plug-in code cannot be seen from inside the process; the report
   then says so and points to `dotnet-dump gcroot`.
-- **Hot reload:** `host.Reload("Greeter")` reloads a plug-in and its dependents from their folders.
+- **Hot reload:** `pluginHost.Reload("Greeter")` reloads a plug-in and its dependents from their folders.
   The new files are read and checked first, so a broken or incompatible DLL leaves the running
   version in place. If the new version fails while it starts (`OnStarted` throws), the old one is
   already unloaded; the `PluginException` carries its `UnloadResult` in `Unloaded`.
@@ -147,10 +147,10 @@ Plug-ins can extend a running web API with ordinary attribute-routed controllers
 the host adds them with three lines:
 
 ```csharp
-builder.Services.AddSplicer().AddPluginControllers();
+webApplicationBuilder.Services.AddSplicer().AddPluginControllers();
 // ...
-app.MapPluginControllers();   // /api/{key}/todos
-app.MapPluginStaticFiles();   // /apps/{key}/index.js
+webApplication.MapPluginControllers();   // /api/{key}/todos
+webApplication.MapPluginStaticFiles();   // /apps/{key}/index.js
 ```
 
 Each plug-in's routes and files live below its key in lower case (`/api/ebyte.postgres/...`), so
@@ -158,7 +158,7 @@ plug-ins cannot collide with each other or with the host. The controllers' actio
 container, with host services as a fallback. Unloading removes the actions (new requests get
 404), waits for in-flight requests and clears the framework caches that would otherwise keep the
 plug-in in memory. Details: [docs/aspnetcore.md](docs/aspnetcore.md). Try it with
-`dotnet run --project samples/Samples.WebHost`.
+`dotnet run --project samples/WebHost`.
 
 ## Security
 
@@ -169,21 +169,27 @@ full trust inside the host process. Only load plug-ins you trust.
 
 | Path | Contents |
 |---|---|
-| `src/Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `IExtensions<T>`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
-| `src/Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer`, load context, metadata inspection, leak diagnostics (`Splicer.Diagnostics`) |
-| `src/Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
-| `src/Splicer.AspNetCore` | Plug-in controllers and static files for ASP.NET Core: application parts added and removed at run time, route prefix per plug-in, per-request scopes, drain on unload, cache cleanup |
-| `samples/` | Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` (controller plug-in with a frontend in `wwwroot`) and `SlowApi` (slow controller) with the web host `Samples.WebHost` |
-| `tests/Splicer.Tests` | Tests for loading, plug-in references and unloading |
-| `tests/Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
+| `src/EByte.Splicer.Abstractions` | `IPlugin`, `PluginInfo`, `IExtensions<T>`, `[SplicerContract]`, `[SplicerPlugin]` (shared with the host) |
+| `src/EByte.Splicer` | `PluginHost`, `PluginWatcher`, `AddSplicer` and the other public types; internals in `Metadata/`, `Loading/`, `Lifecycle/`, `Extensions/`, `Services/` and `Watching/`; leak diagnostics in `Diagnostics/` (`EByte.Splicer.Diagnostics`) |
+| `src/EByte.Splicer.Sdk` | The MSBuild project SDK `EByte.Splicer.Sdk` (props/targets only, no assembly) |
+| `src/EByte.Splicer.AspNetCore.Abstractions` | `[SplicerWebPlugin]`, the web frontend of a plug-in |
+| `src/EByte.Splicer.AspNetCore` | Plug-in controllers and static files for ASP.NET Core: application parts added and removed at run time (`Controllers/`), route prefix per plug-in, per-request scopes and drain on unload (`Requests/`), cache cleanup (`Caches/`), static files (`StaticFiles/`) |
+| `samples/` | Namespaces `EByte.Splicer.Samples.<folder>`. Built with the SDK's build logic from source. `Greeter` (provides `IGreeter`), `Shouter` (uses it), `Formatting` (contract package) with `UpperCase` and `Reverse`, `Pipeline` (uses all formatters via `IExtensions<T>`), `Leaky`, `LeakyTimer`, `LeakyThread` (intentional leaks), `ShouterV2` (version conflict), `LoudGreeter` (a second `IGreeter` in a dependent), `Faulty` (fails on demand, entry class with a base class), `TodoApi` (controller plug-in with a frontend in `wwwroot`) and `SlowApi` (slow controller) with the web host `WebHost` |
+| `tests/EByte.Splicer.Tests` | Tests for loading, plug-in references and unloading |
+| `tests/EByte.Splicer.AspNetCore.Tests` | Integration tests for plug-in controllers on a test server |
 | `tests/PackageSmoke` | End-to-end test of the packed NuGet packages: plug-ins built with the SDK, loaded and unloaded by a host |
-| `eng/pack.sh` | Packs all four packages into `artifacts/packages` |
+| `eng/pack.sh` | Packs all five packages into `artifacts/packages` |
 | `.github/workflows` | `ci.yml` (tests on Linux and Windows with .NET 11, packs, smoke-tests), `publish.yml` (release to nuget.org on a `v*` tag, see [docs/releasing.md](docs/releasing.md)) |
 
 ```sh
 dotnet test                                      # .NET 11 SDK
 eng/pack.sh --suffix dev && tests/PackageSmoke/run.sh "$(cat artifacts/packages/version.txt)"   # packages
 ```
+
+Every namespace starts with `EByte` and mirrors the folders: the project folder is the root
+namespace (`src/EByte.Splicer`), each subfolder adds a segment (`src/EByte.Splicer/Loading` is
+`EByte.Splicer.Loading`). The `*.Abstractions` packages share the namespace of the package they
+belong to (`EByte.Splicer`, `EByte.Splicer.AspNetCore`). The build checks this (IDE0130).
 
 See [CLAUDE.md](CLAUDE.md) for the coding rules and [CHANGELOG.md](CHANGELOG.md) for the changes
 between versions, including breaking ones.

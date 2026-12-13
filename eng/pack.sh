@@ -18,10 +18,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 rm -rf artifacts/packages
-for project in Splicer.Abstractions Splicer Splicer.Sdk Splicer.AspNetCore.Abstractions Splicer.AspNetCore; do
+for project in EByte.Splicer.Abstractions EByte.Splicer EByte.Splicer.Sdk EByte.Splicer.AspNetCore.Abstractions EByte.Splicer.AspNetCore; do
   dotnet pack "src/$project/$project.csproj" -c Release -o artifacts/packages ${args[@]+"${args[@]}"}
 done
 
-version="$(dotnet msbuild src/Splicer/Splicer.csproj -getProperty:PackageVersion ${args[@]+"${args[@]}"})"
+version="$(dotnet msbuild src/EByte.Splicer/EByte.Splicer.csproj -getProperty:PackageVersion ${args[@]+"${args[@]}"})"
 echo "$version" > artifacts/packages/version.txt
 echo "Packed version $version"

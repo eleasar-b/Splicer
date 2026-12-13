@@ -1,10 +1,10 @@
+using EByte.Splicer;
+using EByte.Splicer.Samples.HostContracts;
 using Microsoft.Extensions.DependencyInjection;
-using Samples.HostContracts;
-using Splicer;
 
 [assembly: SplicerPlugin("c8d96414-bbfc-41f7-91fc-15d686fe027a", "LeakyThread")]
 
-namespace LeakyThread;
+namespace EByte.Splicer.Samples.LeakyThread;
 
 /// <summary>Broken on purpose: starts a thread and does not stop it in <see cref="OnStopping"/>.</summary>
 public sealed class LeakyThreadPlugin : IPlugin
@@ -17,7 +17,10 @@ public sealed class LeakyThreadPlugin : IPlugin
     }
 
     /// <inheritdoc />
-    public void OnStarted(IServiceProvider services) => new Thread(Run) { IsBackground = true }.Start();
+    public void OnStarted(IServiceProvider serviceProvider)
+    {
+        new Thread(Run) { IsBackground = true }.Start();
+    }
 
     /// <inheritdoc />
     public void OnStopping()

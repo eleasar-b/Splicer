@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Splicer</RootNamespace>
-    <Description>Types shared by Splicer hosts and plug-ins: IPlugin, PluginInfo, IExtensions&lt;T&gt; and the [SplicerContract] and [SplicerPlugin] attributes.</Description>
-  </PropertyGroup>
-</Project>

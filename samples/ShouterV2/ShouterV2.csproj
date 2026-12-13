@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The Shouter plug-in compiled against Greeter.Contracts 2.0, used to test the contract version check -->
   <PropertyGroup>
-    <RootNamespace>Shouter</RootNamespace>
+    <RootNamespace>EByte.Splicer.Samples.Shouter</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shouter/*.cs" />

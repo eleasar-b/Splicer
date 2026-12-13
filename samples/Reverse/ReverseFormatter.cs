@@ -1,10 +1,13 @@
-using Formatting.Contracts;
+using EByte.Splicer.Samples.Formatting.Contracts;
 
-namespace Reverse;
+namespace EByte.Splicer.Samples.Reverse;
 
 /// <summary>Reverses text.</summary>
 internal sealed class ReverseFormatter : IFormatter
 {
     /// <inheritdoc />
-    public string Format(string text) => new(text.Reverse().ToArray());
+    public string Format(string text)
+    {
+        return new(text.Reverse().ToArray());
+    }
 }

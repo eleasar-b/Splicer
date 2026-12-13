@@ -3,21 +3,23 @@
 
   <!-- Plug-in and contract projects use the build logic of EByte.Splicer.Sdk straight from the
        source tree (imported here). Outside this repository they
-       would use <Project Sdk="EByte.Splicer.Sdk/<version>">. Samples.HostContracts and
-       Samples.WebHost belong to the host and are plain projects. -->
+       would use <Project Sdk="EByte.Splicer.Sdk/<version>">. HostContracts and
+       WebHost belong to the host and are plain projects. -->
   <PropertyGroup>
-    <UseSplicerSdkFromSource Condition="'$(MSBuildProjectName)' != 'Samples.HostContracts' and '$(MSBuildProjectName)' != 'Samples.WebHost'">true</UseSplicerSdkFromSource>
+    <UseSplicerSdkFromSource Condition="'$(MSBuildProjectName)' != 'HostContracts' and '$(MSBuildProjectName)' != 'WebHost'">true</UseSplicerSdkFromSource>
+    <!-- Namespaces mirror the folders: samples/Greeter is EByte.Splicer.Samples.Greeter -->
+    <RootNamespace Condition="'$(RootNamespace)' == ''">EByte.Splicer.Samples.$(MSBuildProjectName)</RootNamespace>
   </PropertyGroup>
-  <Import Project="../src/Splicer.Sdk/Sdk/Splicer.Plugin.props" Condition="'$(UseSplicerSdkFromSource)' == 'true'" />
+  <Import Project="../src/EByte.Splicer.Sdk/Sdk/Splicer.Plugin.props" Condition="'$(UseSplicerSdkFromSource)' == 'true'" />
 
   <!-- The shipped SDK imports Splicer.Plugin.targets right after the project file. This hook imports
        it at nearly the same point, before Directory.Build.targets. -->
   <PropertyGroup Condition="'$(UseSplicerSdkFromSource)' == 'true'">
-    <CustomBeforeMicrosoftCommonTargets>$(MSBuildThisFileDirectory)../src/Splicer.Sdk/Sdk/Splicer.Plugin.targets</CustomBeforeMicrosoftCommonTargets>
+    <CustomBeforeMicrosoftCommonTargets>$(MSBuildThisFileDirectory)../src/EByte.Splicer.Sdk/Sdk/Splicer.Plugin.targets</CustomBeforeMicrosoftCommonTargets>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(UseSplicerSdkFromSource)' == 'true'">
-    <!-- Splicer.Abstractions comes from the project reference below instead of the package -->
+    <!-- EByte.Splicer.Abstractions comes from the project reference below instead of the package -->
     <SplicerReferenceAbstractions>false</SplicerReferenceAbstractions>
     <SplicerProjectKind Condition="$(MSBuildProjectName.Contains('Contracts'))">Contract</SplicerProjectKind>
   </PropertyGroup>
@@ -29,10 +31,10 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(UseSplicerSdkFromSource)' == 'true' and '$(SplicerProjectKind)' != 'Contract'">
-    <ProjectReference Include="$(MSBuildThisFileDirectory)Samples.HostContracts/Samples.HostContracts.csproj" SplicerShared="true" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)HostContracts/HostContracts.csproj" SplicerShared="true" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseSplicerSdkFromSource)' == 'true'">
-    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Splicer.Abstractions/Splicer.Abstractions.csproj" SplicerShared="true" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/EByte.Splicer.Abstractions/EByte.Splicer.Abstractions.csproj" SplicerShared="true" />
   </ItemGroup>
 </Project>

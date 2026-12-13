@@ -1,8 +1,8 @@
-using Formatting.Contracts;
-using Samples.HostContracts;
-using Splicer;
+using EByte.Splicer;
+using EByte.Splicer.Samples.Formatting.Contracts;
+using EByte.Splicer.Samples.HostContracts;
 
-namespace Pipeline;
+namespace EByte.Splicer.Samples.Pipeline;
 
 /// <summary>
 /// Applies all current formatters. It subscribes to <see cref="IExtensions{T}.Changed"/> and never
@@ -11,7 +11,7 @@ namespace Pipeline;
 internal sealed class FormatterPipeline : IPipeline
 {
     private readonly IExtensions<IFormatter> _formatters;
-    private readonly Lock _gate = new();
+    private readonly Lock _gateLock = new();
     private readonly List<string> _changes = [];
     private IReadOnlyList<IFormatter>? _kept;
 
@@ -28,7 +28,7 @@ internal sealed class FormatterPipeline : IPipeline
     {
         get
         {
-            lock (_gate)
+            lock (_gateLock)
             {
                 return [.. _changes];
             }
@@ -36,17 +36,26 @@ internal sealed class FormatterPipeline : IPipeline
     }
 
     /// <inheritdoc />
-    public string Run(string input) => _formatters.GetAll().Aggregate(input, (text, formatter) => formatter.Format(text));
+    public string Run(string input)
+    {
+        return _formatters.GetAll().Aggregate(input, (text, formatter) => formatter.Format(text));
+    }
 
     /// <inheritdoc />
-    public void KeepFormatters() => _kept = _formatters.GetAll();
+    public void KeepFormatters()
+    {
+        _kept = _formatters.GetAll();
+    }
 
     /// <inheritdoc />
-    public void ForgetFormatters() => _kept = null;
+    public void ForgetFormatters()
+    {
+        _kept = null;
+    }
 
     private void OnChanged(object? sender, ExtensionsChangedEventArgs e)
     {
-        lock (_gate)
+        lock (_gateLock)
         {
             _changes.Add($"{e.Change} {e.PluginKey}");
         }

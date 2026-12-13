@@ -9,7 +9,6 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <VersionPrefix>0.3.0</VersionPrefix>
-    <PackageId>EByte.$(MSBuildProjectName)</PackageId>
     <Authors>EByte</Authors>
     <Copyright>Copyright (c) EByte</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

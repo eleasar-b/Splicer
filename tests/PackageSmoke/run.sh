@@ -33,7 +33,7 @@ expect Smoke.Greeter/wwwroot/index.js
 expect Smoke.Greeter/wwwroot/gen.js
 expect Smoke.Shouter/Smoke.Shouter.dll
 for plugin in Smoke.Greeter Smoke.Shouter; do
-  reject "$plugin/Splicer.Abstractions.dll"
+  reject "$plugin/EByte.Splicer.Abstractions.dll"
   reject "$plugin/Microsoft.Extensions.DependencyInjection.Abstractions.dll"
   reject "$plugin/Smoke.HostContracts.dll"
 done

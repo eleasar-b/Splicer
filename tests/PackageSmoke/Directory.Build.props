@@ -8,6 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>false</IsPackable>
+    <RootNamespace>EByte.Splicer.$(MSBuildProjectName)</RootNamespace>
     <!-- Never reuse packages of the same version from an earlier run -->
     <RestorePackagesPath>$(MSBuildThisFileDirectory)obj/packages/</RestorePackagesPath>
     <SmokePluginDirectory>$(MSBuildThisFileDirectory)obj/plugins/</SmokePluginDirectory>

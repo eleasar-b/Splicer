@@ -2,7 +2,7 @@
   <!-- Version 2 of Greeter.Contracts, used to test the contract version check -->
   <PropertyGroup>
     <AssemblyName>Greeter.Contracts</AssemblyName>
-    <RootNamespace>Greeter.Contracts</RootNamespace>
+    <RootNamespace>EByte.Splicer.Samples.Greeter.Contracts</RootNamespace>
     <Version>2.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
