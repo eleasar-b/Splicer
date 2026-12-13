@@ -7,14 +7,14 @@ namespace Splicer.AspNetCore.Tests;
 public sealed class DrainTests
 {
     /// <summary>Sends a slow request and waits until it has reached the controller, so it is surely in flight.</summary>
-    private static async Task<Task<(int Status, string Body)>> StartSlowRequestAsync(WebTestHost web, int milliseconds)
+    private static async Task<Task<(int Status, string Body)>> StartSlowRequestAsync(WebTestHost web, int milliseconds, string action = "slow")
     {
         while (SlowRequests.Started.Wait(0) || SlowRequests.Finished.Wait(0))
         {
             // Forget the requests that have already finished.
         }
 
-        var request = web.GetAsync($"/api/slowapi/slow/{milliseconds}");
+        var request = web.GetAsync($"/api/slowapi/{action}/{milliseconds}");
         Assert.True(await SlowRequests.Started.WaitAsync(TimeSpan.FromSeconds(10)), "The request never reached the controller.");
         return request;
     }
@@ -51,6 +51,24 @@ public sealed class DrainTests
 
         Assert.False(SlowRequests.Finished.Wait(0), "Unload waited for the request.");
         Assert.Equal((200, "Waited 5000 ms"), await request);
+        await LeakAssert.CollectedAsync(result);
+    }
+
+    /// <summary>A request that calls IExtensions&lt;T&gt;.GetAll() while its plug-in is unloaded is not blocked by the unload.</summary>
+    [Fact]
+    public async Task Request_using_extensions_finishes_during_the_unload()
+    {
+        using var sandbox = new PluginSandbox("SlowApi");
+        await using var web = await WebTestHost.StartAsync(o => o.DrainTimeout = TimeSpan.FromSeconds(30));
+        web.Plugins.Load(sandbox["SlowApi"]);
+        Assert.Equal(200, (await web.GetAsync("/api/slowapi/slow/0")).Status);
+
+        var request = await StartSlowRequestAsync(web, 500, "slow/extensions");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = await Task.Run(() => web.Plugins.Unload("SlowApi"));
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"The unload took {watch.Elapsed}: the request was blocked.");
+        Assert.Equal((200, "Found 0 commands"), await request);
         await LeakAssert.CollectedAsync(result);
     }
 }

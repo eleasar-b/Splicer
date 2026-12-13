@@ -2,12 +2,16 @@ using System.Runtime.CompilerServices;
 
 namespace Splicer;
 
-/// <summary>The loaded plug-ins, by key and in load order. Not thread-safe; the host locks.</summary>
+/// <summary>
+/// The loaded plug-ins, by key and in load order. Not thread-safe; the host locks. Only
+/// <see cref="Owners"/> and <see cref="ResolveAll"/> may be called without the lock: they read a snapshot.
+/// </summary>
 internal sealed class PluginTable
 {
     private readonly Dictionary<string, LoadedPlugin> _byKey = new(PluginKeyFormat.Comparer);
     private readonly List<LoadedPlugin> _loadOrder = [];
     private readonly HashSet<LoadedPlugin> _unloading = new(ReferenceEqualityComparer.Instance);
+    private volatile LoadedPlugin[] _resolvable = []; // loaded and not unloading, in load order
 
     /// <summary>Gets the loaded plug-ins in load order.</summary>
     public IReadOnlyList<LoadedPlugin> InLoadOrder => _loadOrder;
@@ -34,6 +38,7 @@ internal sealed class PluginTable
     {
         _byKey.Add(plugin.Key, plugin);
         _loadOrder.Add(plugin);
+        UpdateResolvable();
     }
 
     /// <summary>Removes exactly this plug-in instance if it is present.</summary>
@@ -47,6 +52,7 @@ internal sealed class PluginTable
         }
 
         _unloading.Remove(plugin);
+        UpdateResolvable();
     }
 
     /// <summary>
@@ -55,7 +61,11 @@ internal sealed class PluginTable
     /// is removed do not pick it up again.
     /// </summary>
     /// <param name="plugin">The plug-in.</param>
-    public void MarkUnloading(LoadedPlugin plugin) => _unloading.Add(plugin);
+    public void MarkUnloading(LoadedPlugin plugin)
+    {
+        _unloading.Add(plugin);
+        UpdateResolvable();
+    }
 
     /// <summary>Gets the descriptors of all loaded plug-ins in load order.</summary>
     /// <returns>The descriptors.</returns>
@@ -65,7 +75,7 @@ internal sealed class PluginTable
     /// <param name="serviceType">The service type.</param>
     /// <returns>The plug-ins.</returns>
     public IEnumerable<LoadedPlugin> Owners(Type serviceType)
-        => _loadOrder.Where(p => p.Registers(serviceType) && !_unloading.Contains(p));
+        => _resolvable.Where(p => p.Registers(serviceType));
 
     /// <summary>
     /// Resolves the implementations of a service type that the plug-ins registered themselves. A
@@ -91,6 +101,8 @@ internal sealed class PluginTable
         Collect(key, order);
         return order;
     }
+
+    private void UpdateResolvable() => _resolvable = [.. _loadOrder.Where(p => !_unloading.Contains(p))];
 
     private void Collect(string key, List<string> order)
     {

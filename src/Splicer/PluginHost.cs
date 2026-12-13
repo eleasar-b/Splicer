@@ -42,7 +42,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     {
         _shared = options.AllSharedAssemblies();
         _resolver = new DependencyResolver(_shared);
-        _extensions = new ExtensionRegistry(ResolveAll);
+        _extensions = new ExtensionRegistry(_plugins.ResolveAll);
         var lifecycle = new PluginLifecycle(_shared, new PluginServiceBuilder(hostProvider, hostServices, options, _shared, _extensions));
         _transitions = new PluginTransitions(_plugins, lifecycle, _extensions, this);
         _leakDetector = new LeakDetector(_shared, hostProvider, LivePlugins, this, _extensions);
@@ -215,7 +215,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<TService> GetServices<TService>()
         where TService : class
-        => ResolveAll(typeof(TService)).Cast<TService>().ToList();
+        => _plugins.ResolveAll(typeof(TService)).Cast<TService>().ToList();
 
     /// <summary>
     /// Gets a live view on all implementations of an extension point, with notifications when
@@ -262,15 +262,6 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
 
     /// <inheritdoc />
     void IPluginHostEvents.OnUnloaded(PluginDescriptor plugin) => PluginUnloaded?.Invoke(this, new PluginEventArgs(plugin));
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private List<object> ResolveAll(Type serviceType)
-    {
-        lock (_gate)
-        {
-            return _plugins.ResolveAll(serviceType);
-        }
-    }
 
     private List<LoadedPlugin> LivePlugins()
     {
