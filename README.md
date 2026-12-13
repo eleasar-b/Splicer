@@ -6,7 +6,7 @@ A plug-in framework for modern .NET. Plug-ins are loaded at run time into their 
 `AssemblyLoadContext`s and can be **fully unloaded**, assemblies included. Plug-ins can use each
 other directly through interfaces, without RPC.
 
-> Status: early development, not yet published on nuget.org. The packages target .NET 11.
+> Status: early development (0.x), published on nuget.org. Breaking changes are possible between minor versions; see the [changelog](CHANGELOG.md). The packages target .NET 11.
 
 ## Getting started
 
@@ -16,6 +16,7 @@ other directly through interfaces, without RPC.
 | `EByte.Splicer.Abstractions` | hosts and plug-ins | `IPlugin`, `IExtensions<T>`, attributes (comes with both of the others) |
 | `EByte.Splicer.Sdk` | plug-in projects | MSBuild project SDK that removes the plug-in boilerplate |
 | `EByte.Splicer.AspNetCore` | ASP.NET Core hosts | `AddPluginControllers`, `MapPluginControllers`, `MapPluginStaticFiles`: plug-ins add MVC controllers and web frontends |
+| `EByte.Splicer.AspNetCore.Abstractions` | web plug-ins | `[assembly: SplicerWebPlugin]`: a plug-in's frontend entry and icon ([docs](docs/aspnetcore.md)) |
 
 The host references the library:
 
@@ -28,7 +29,7 @@ keeps assemblies that the host provides out of the plug-in folder and can copy t
 the host's plug-in directory after each build:
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.3.0">
+<Project Sdk="EByte.Splicer.Sdk/0.4.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <SplicerDeployDirectory>../MyApp/bin/Debug/net11.0/plugins</SplicerDeployDirectory>
