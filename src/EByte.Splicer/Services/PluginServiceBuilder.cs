@@ -236,16 +236,20 @@ internal sealed class PluginServiceBuilder
     /// some registrations of a type would make the positions of the others ambiguous.
     /// </summary>
     private static IEnumerable<IGrouping<Type, ServiceDescriptor>> ForwardableGroups(IEnumerable<ServiceDescriptor> descriptors)
-        => descriptors
+    {
+        return descriptors
             .Where(d => !d.IsKeyedService && !d.ServiceType.ContainsGenericParameters)
             .GroupBy(d => d.ServiceType)
             .Where(g => g.All(d => d.Lifetime != ServiceLifetime.Scoped));
+    }
 
     private static List<ServiceDescriptor> Exposed(IReadOnlyList<ServiceDescriptor> hostServices, SplicerOptions splicerOptions, IReadOnlySet<string> sharedAssemblies)
     {
         bool IsExposedType(Type type)
-            => type != typeof(PluginHost)
-               && (splicerOptions.ExposedHostServices.Contains(type) || sharedAssemblies.Contains(type.Assembly.GetName().Name!));
+        {
+            return type != typeof(PluginHost)
+                   && (splicerOptions.ExposedHostServices.Contains(type) || sharedAssemblies.Contains(type.Assembly.GetName().Name!));
+        }
 
         // Open generics can only be re-registered by implementation type, not by factory or instance.
         var openGenerics = hostServices.Where(d =>

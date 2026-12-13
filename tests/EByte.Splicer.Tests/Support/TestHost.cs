@@ -16,7 +16,9 @@ internal static class TestHost
     /// <param name="phrase">The greeting phrase the host provides.</param>
     /// <returns>The plug-in host.</returns>
     public static PluginHost Create(string phrase = "Hello")
-        => CreateProvider(s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase(phrase))).GetRequiredService<PluginHost>();
+    {
+        return CreateProvider(s => s.AddSingleton<IGreetingPhrase>(new GreetingPhrase(phrase))).GetRequiredService<PluginHost>();
+    }
 
     /// <summary>Creates a host's service provider with logging exposed and Splicer registered.</summary>
     /// <param name="configure">Adds the host's own services.</param>
@@ -65,11 +67,16 @@ internal static class TestHost
     /// <param name="input">The input text.</param>
     /// <returns>The command's output.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static string Shout(PluginHost pluginHost, string input) => pluginHost.GetService<ICommand>()!.Execute(input);
+    public static string Shout(PluginHost pluginHost, string input)
+    {
+        return pluginHost.GetService<ICommand>()!.Execute(input);
+    }
 
     /// <summary>Checks whether any load context still holds an assembly with the given name.</summary>
     /// <param name="name">The assembly name.</param>
     /// <returns>True if the assembly is loaded somewhere.</returns>
     public static bool IsAssemblyLoaded(string name)
-        => AssemblyLoadContext.All.SelectMany(c => c.Assemblies).Any(a => a.GetName().Name == name);
+    {
+        return AssemblyLoadContext.All.SelectMany(c => c.Assemblies).Any(a => a.GetName().Name == name);
+    }
 }

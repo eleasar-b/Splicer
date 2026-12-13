@@ -20,7 +20,7 @@ namespace EByte.Splicer;
 public sealed class PluginWatcher : IDisposable
 {
     private const int MaxAttempts = 3;
-    private static readonly TimeSpan s_maxRestartDelay = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _maxRestartDelay = TimeSpan.FromMinutes(1);
 
     private readonly PluginHost _pluginHost;
     private readonly string _root;
@@ -172,7 +172,7 @@ public sealed class PluginWatcher : IDisposable
                     return;
                 }
 
-                _restartDelay = _restartDelay == TimeSpan.Zero ? TimeSpan.FromSeconds(1) : (_restartDelay * 2 < s_maxRestartDelay ? _restartDelay * 2 : s_maxRestartDelay);
+                _restartDelay = _restartDelay == TimeSpan.Zero ? TimeSpan.FromSeconds(1) : (_restartDelay * 2 < _maxRestartDelay ? _restartDelay * 2 : _maxRestartDelay);
                 _restartTimer.Change(_restartDelay, Timeout.InfiniteTimeSpan);
             }
 

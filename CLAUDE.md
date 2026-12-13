@@ -22,6 +22,11 @@ exception messages, test names, commit messages and pull requests.
   `providedVersion`). Conventions that stay: `ex` for exceptions, `e` for event args,
   `IServiceCollection services`, `IEndpointRouteBuilder endpoints`, short lambda parameters, and
   collections, delegates and primitives named after their role (`List<GraphNode> nodes`).
+- **Private fields are `_camelCase`**, static ones too: `_caches`, not `s_caches` (no `s_` or
+  `t_` prefixes). Constants stay PascalCase.
+- **Methods have block bodies**: no expression-bodied (`=>`) methods, constructors, operators or
+  local functions; write `{ return ...; }`. LINQ with lambdas inside a method is fine. Expression-bodied
+  properties stay allowed. The build enforces this (IDE0021-IDE0024, IDE0061).
 - **XML documentation** on at least every public and protected member: types, constructors,
   properties, methods, events, interface members. The build enforces this (CS1591 is an error).
 - **Deliberate access modifiers.** Default to `internal` (or `private`); make something `public`

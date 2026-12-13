@@ -13,9 +13,13 @@ public sealed class PipelinePlugin : IPlugin
 {
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
-        => services.AddSingleton<IPipeline, FormatterPipeline>();
+    {
+        services.AddSingleton<IPipeline, FormatterPipeline>();
+    }
 
     /// <inheritdoc />
     public void OnStarted(IServiceProvider serviceProvider)
-        => serviceProvider.GetRequiredService<IPipeline>(); // created now, so it sees all later changes
+    {
+        serviceProvider.GetRequiredService<IPipeline>(); // created now, so it sees all later changes
+    }
 }

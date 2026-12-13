@@ -40,7 +40,10 @@ public sealed class SplicerOptions
     /// <summary>Exposes the host service <typeparamref name="TService"/> to plug-ins.</summary>
     /// <typeparam name="TService">The service type.</typeparam>
     /// <returns>These options, for chaining.</returns>
-    public SplicerOptions ExposeHostService<TService>() => ExposeHostService(typeof(TService));
+    public SplicerOptions ExposeHostService<TService>()
+    {
+        return ExposeHostService(typeof(TService));
+    }
 
     /// <summary>
     /// Exposes a host service to plug-ins. Use this overload for open generic types such as

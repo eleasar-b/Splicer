@@ -32,11 +32,13 @@ internal static class HotReloadCaches
     /// <summary>Finds MVC's hot reload service type.</summary>
     /// <returns>The type, or null if this MVC version has none.</returns>
     public static Type? FindMvcHotReloadService()
-        => AppDomain.CurrentDomain.GetAssemblies()
+    {
+        return AppDomain.CurrentDomain.GetAssemblies()
             .Append(typeof(ControllerBase).Assembly)
             .Where(a => a.GetName().Name?.StartsWith("Microsoft.AspNetCore.Mvc", StringComparison.Ordinal) == true)
             .Select(a => a.GetType(MvcHotReloadServiceName, throwOnError: false))
             .FirstOrDefault(t => t is not null);
+    }
 
     /// <summary>
     /// Calls <c>ClearCache(Type[]?)</c> on the update handlers of all non-collectible assemblies,

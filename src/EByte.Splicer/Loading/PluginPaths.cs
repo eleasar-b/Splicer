@@ -16,9 +16,11 @@ internal static class PluginPaths
     /// <param name="root">The possible parent.</param>
     /// <returns>True if <paramref name="directory"/> is below <paramref name="root"/>.</returns>
     public static bool IsInside(string directory, string root)
-        => directory.Length > root.Length + 1
-           && Comparer.Equals(directory[..root.Length], root)
-           && (directory[root.Length] == Path.DirectorySeparatorChar || directory[root.Length] == Path.AltDirectorySeparatorChar);
+    {
+        return directory.Length > root.Length + 1
+               && Comparer.Equals(directory[..root.Length], root)
+               && (directory[root.Length] == Path.DirectorySeparatorChar || directory[root.Length] == Path.AltDirectorySeparatorChar);
+    }
 
     /// <summary>
     /// Returns the full path without a trailing separator. Symbolic links are deliberately not
@@ -28,5 +30,7 @@ internal static class PluginPaths
     /// <param name="directory">The folder.</param>
     /// <returns>The normalized path.</returns>
     public static string Normalize(string directory)
-        => Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+    {
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+    }
 }

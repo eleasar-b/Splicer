@@ -40,7 +40,14 @@ dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
 csharp_preferred_modifier_order = public,private,protected,internal,file,static,extern,new,virtual,abstract,sealed,override,readonly,unsafe,required,volatile,async:warning
 dotnet_style_readonly_field = true:warning
 
-# Naming: PascalCase for types and members, _camelCase for private fields, s_camelCase for private static fields
+# Methods, constructors, operators and local functions get block bodies, not => expressions
+csharp_style_expression_bodied_methods = false:warning
+csharp_style_expression_bodied_constructors = false:warning
+csharp_style_expression_bodied_operators = false:warning
+csharp_style_expression_bodied_conversion_operators = false:warning
+csharp_style_expression_bodied_local_functions = false:warning
+
+# Naming: PascalCase for types and members, _camelCase for all private fields (static too, no s_ prefix)
 dotnet_naming_symbols.types_and_members.applicable_kinds = class,struct,interface,enum,delegate,property,method,event
 dotnet_naming_style.pascal_case.capitalization = pascal_case
 dotnet_naming_rule.types_and_members_pascal.symbols = types_and_members
@@ -54,14 +61,11 @@ dotnet_naming_rule.interfaces_prefix_i.symbols = interfaces
 dotnet_naming_rule.interfaces_prefix_i.style = prefix_i
 dotnet_naming_rule.interfaces_prefix_i.severity = warning
 
-dotnet_naming_symbols.private_static_fields.applicable_kinds = field
-dotnet_naming_symbols.private_static_fields.applicable_accessibilities = private
-dotnet_naming_symbols.private_static_fields.required_modifiers = static
-dotnet_naming_style.s_camel.required_prefix = s_
-dotnet_naming_style.s_camel.capitalization = camel_case
-dotnet_naming_rule.private_static_fields_s_camel.symbols = private_static_fields
-dotnet_naming_rule.private_static_fields_s_camel.style = s_camel
-dotnet_naming_rule.private_static_fields_s_camel.severity = warning
+dotnet_naming_symbols.constants.applicable_kinds = field
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_rule.constants_pascal.symbols = constants
+dotnet_naming_rule.constants_pascal.style = pascal_case
+dotnet_naming_rule.constants_pascal.severity = warning
 
 dotnet_naming_symbols.private_fields.applicable_kinds = field
 dotnet_naming_symbols.private_fields.applicable_accessibilities = private
@@ -70,6 +74,8 @@ dotnet_naming_style.underscore_camel.capitalization = camel_case
 dotnet_naming_rule.private_fields_underscore.symbols = private_fields
 dotnet_naming_rule.private_fields_underscore.style = underscore_camel
 dotnet_naming_rule.private_fields_underscore.severity = warning
+# Naming rules count in the command-line build only with this line
+dotnet_diagnostic.IDE1006.severity = warning
 
 [tests/**.cs]
 # Test names like Unloading_a_dependency_cascades read better with underscores.

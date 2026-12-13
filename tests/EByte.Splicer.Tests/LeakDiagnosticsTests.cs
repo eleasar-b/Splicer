@@ -146,7 +146,10 @@ public sealed class LeakDiagnosticsTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void KeepCommand(PluginHost pluginHost, LeakHolder leakHolder) => leakHolder.Items.Add(pluginHost.GetService<ICommand>()!);
+    private static void KeepCommand(PluginHost pluginHost, LeakHolder leakHolder)
+    {
+        leakHolder.Items.Add(pluginHost.GetService<ICommand>()!);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void KeepFormatters(PluginHost pluginHost, bool keep)

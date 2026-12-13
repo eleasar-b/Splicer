@@ -20,7 +20,7 @@ internal sealed class MvcCaches(IServiceProvider hostServiceProvider)
     private const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
     /// <summary>The caches: a service type and the path of fields to each of its cache dictionaries.</summary>
-    private static readonly (Type Service, string[] Paths)[] s_caches =
+    private static readonly (Type Service, string[] Paths)[] _caches =
     [
         (typeof(IModelBinderFactory), ["_cache"]),
         (typeof(IObjectModelValidator), ["_validatorCache._cacheEntries"]),
@@ -29,7 +29,7 @@ internal sealed class MvcCaches(IServiceProvider hostServiceProvider)
     /// <summary>Clears all known caches.</summary>
     public void Clear()
     {
-        foreach (var (serviceType, paths) in s_caches)
+        foreach (var (serviceType, paths) in _caches)
         {
             if (hostServiceProvider.GetService(serviceType) is not { } service)
             {
@@ -49,10 +49,12 @@ internal sealed class MvcCaches(IServiceProvider hostServiceProvider)
     /// <summary>Lists the caches that cannot be found, e.g. because a new MVC version renamed a field.</summary>
     /// <returns>One entry per missing cache, such as <c>IModelBinderFactory._cache</c>.</returns>
     public IEnumerable<string> MissingTargets()
-        => s_caches
+    {
+        return _caches
             .SelectMany(c => c.Paths.Select(path => (c.Service, Path: path)))
             .Where(c => hostServiceProvider.GetService(c.Service) is not { } service || Follow(service, c.Path) is not IDictionary)
             .Select(c => $"{c.Service.Name}.{c.Path}");
+    }
 
     /// <summary>Follows a dotted path of private fields, e.g. <c>_validatorCache._cacheEntries</c>.</summary>
     private static object? Follow(object start, string path)

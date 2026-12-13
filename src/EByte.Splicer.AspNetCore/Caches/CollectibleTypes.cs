@@ -7,7 +7,9 @@ internal static class CollectibleTypes
     /// <param name="type">The type.</param>
     /// <returns>True if the type would keep a collectible assembly in memory.</returns>
     public static bool Involves(Type type)
-        => type.Assembly.IsCollectible
-           || (type.HasElementType && Involves(type.GetElementType()!))
-           || (type.IsConstructedGenericType && type.GenericTypeArguments.Any(Involves));
+    {
+        return type.Assembly.IsCollectible
+               || (type.HasElementType && Involves(type.GetElementType()!))
+               || (type.IsConstructedGenericType && type.GenericTypeArguments.Any(Involves));
+    }
 }

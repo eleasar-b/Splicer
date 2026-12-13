@@ -5,8 +5,8 @@ namespace EByte.Splicer.Tests;
 [Collection(SerialTests.Name)]
 public sealed class WatcherRecoveryTests
 {
-    private static readonly TimeSpan s_eventTimeout = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan s_delay = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan _eventTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan _delay = TimeSpan.FromMilliseconds(100);
 
     /// <summary>After lost events (buffer overflow) only folders whose files changed are reloaded, once.</summary>
     [Fact]
@@ -15,7 +15,7 @@ public sealed class WatcherRecoveryTests
         using var pluginSandbox = new PluginSandbox("Greeter", "Shouter");
         using var pluginHost = TestHost.Create();
         pluginHost.LoadAll(pluginSandbox.Root);
-        using var pluginWatcher = new PluginWatcher(pluginHost, pluginSandbox.Root, s_delay);
+        using var pluginWatcher = new PluginWatcher(pluginHost, pluginSandbox.Root, _delay);
         var reloads = new List<PluginReloadedEventArgs>();
         pluginWatcher.Reloaded += (_, e) =>
         {
@@ -26,13 +26,13 @@ public sealed class WatcherRecoveryTests
         };
 
         pluginWatcher.OnError(new InternalBufferOverflowException());
-        await Task.Delay(s_delay * 10);
+        await Task.Delay(_delay * 10);
         Assert.Empty(reloads);
 
         var dll = Path.Combine(pluginSandbox["Shouter"], "Shouter.dll");
         File.SetLastWriteTimeUtc(dll, DateTime.UtcNow.AddMinutes(1));
         pluginWatcher.OnError(new InternalBufferOverflowException());
-        await Task.Delay(s_delay * 10);
+        await Task.Delay(_delay * 10);
 
         lock (reloads)
         {
@@ -50,18 +50,18 @@ public sealed class WatcherRecoveryTests
         using var pluginSandbox = new PluginSandbox();
         using var sourcePluginSandbox = new PluginSandbox("Greeter");
         using var pluginHost = TestHost.Create();
-        using var pluginWatcher = new PluginWatcher(pluginHost, pluginSandbox.Root, s_delay);
+        using var pluginWatcher = new PluginWatcher(pluginHost, pluginSandbox.Root, _delay);
         var failed = NextEvent.Of<PluginReloadFailedEventArgs>(h => pluginWatcher.ReloadFailed += h);
 
         Directory.Delete(pluginSandbox.Root);
         pluginWatcher.OnError(new IOException("watched folder removed"));
-        Assert.Equal(pluginSandbox.Root, (await failed.WaitAsync(s_eventTimeout)).Directory);
+        Assert.Equal(pluginSandbox.Root, (await failed.WaitAsync(_eventTimeout)).Directory);
 
         var loaded = NextEvent.Of<PluginReloadedEventArgs>(h => pluginWatcher.Reloaded += h);
         Directory.CreateDirectory(pluginSandbox.Root);
         Directory.Move(sourcePluginSandbox["Greeter"], pluginSandbox["Greeter"]);
 
-        Assert.Equal(["Greeter"], (await loaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Key));
+        Assert.Equal(["Greeter"], (await loaded.WaitAsync(_eventTimeout)).Loaded.Select(p => p.Key));
     }
 
     /// <summary>A subfolder moved into a plug-in folder in one step (such as native libraries) reloads the plug-in.</summary>
@@ -72,13 +72,13 @@ public sealed class WatcherRecoveryTests
         using var stagingPluginSandbox = new PluginSandbox();
         using var pluginHost = TestHost.Create();
         pluginHost.Load(pluginSandbox["Greeter"]);
-        using var pluginWatcher = new PluginWatcher(pluginHost, pluginSandbox.Root, s_delay);
+        using var pluginWatcher = new PluginWatcher(pluginHost, pluginSandbox.Root, _delay);
         var reloaded = NextEvent.Of<PluginReloadedEventArgs>(h => pluginWatcher.Reloaded += h);
 
         var runtimes = Directory.CreateDirectory(Path.Combine(stagingPluginSandbox.Root, "runtimes")).FullName;
         await File.WriteAllBytesAsync(Path.Combine(runtimes, "native.so"), [1, 2, 3]);
         Directory.Move(runtimes, Path.Combine(pluginSandbox["Greeter"], "runtimes"));
-        var pluginReloadedEventArgs = await reloaded.WaitAsync(s_eventTimeout);
+        var pluginReloadedEventArgs = await reloaded.WaitAsync(_eventTimeout);
 
         Assert.Equal(["Greeter"], pluginReloadedEventArgs.Loaded.Select(p => p.Key));
         Assert.True(pluginReloadedEventArgs.Unloaded!.WaitForCollection(TestHost.CollectionTimeout), "Old generation still in memory");

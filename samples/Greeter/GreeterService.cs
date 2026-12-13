@@ -19,7 +19,10 @@ internal sealed partial class GreeterService(IGreetingPhrase greetingPhrase, ILo
     }
 
     /// <inheritdoc />
-    public void Dispose() => HostEvents.ReportDisposed();
+    public void Dispose()
+    {
+        HostEvents.ReportDisposed();
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Greeting {Name}")]
     private static partial void LogGreeting(ILogger logger, string name);

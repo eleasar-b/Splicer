@@ -76,7 +76,9 @@ public sealed class LoadingTests
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string MainAssemblyLocation(PluginHost pluginHost, string pluginKey)
-        => pluginHost.GetPluginServices(pluginKey).GetRequiredService<PluginInfo>().Assembly!.Location;
+    {
+        return pluginHost.GetPluginServices(pluginKey).GetRequiredService<PluginInfo>().Assembly!.Location;
+    }
 
     /// <summary>The host raises events when plug-ins are loaded and unloaded.</summary>
     [Fact]

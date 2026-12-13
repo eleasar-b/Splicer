@@ -193,7 +193,11 @@ internal static class AssemblyInspector
 
     private static PluginAttributeData ReadPluginAttribute(CustomAttributeValue<string> value)
     {
-        string? Named(string name) => value.NamedArguments.FirstOrDefault(a => a.Name == name).Value as string;
+        string? Named(string name)
+        {
+            return value.NamedArguments.FirstOrDefault(a => a.Name == name).Value as string;
+        }
+
         return new PluginAttributeData(
             value.FixedArguments.ElementAtOrDefault(0).Value as string,
             value.FixedArguments.ElementAtOrDefault(1).Value as string)
@@ -203,7 +207,10 @@ internal static class AssemblyInspector
         };
     }
 
-    private static string FullName(string ns, string name) => ns.Length == 0 ? name : ns + "." + name;
+    private static string FullName(string ns, string name)
+    {
+        return ns.Length == 0 ? name : ns + "." + name;
+    }
 
     private static (string Namespace, string Name) GetAttributeTypeName(MetadataReader metadataReader, CustomAttribute customAttribute)
     {

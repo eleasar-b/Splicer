@@ -11,5 +11,7 @@ internal static class ContractVersionPolicy
     /// <param name="referencedVersion">The version the consuming plug-in was compiled against.</param>
     /// <returns>True if the provided version can be used.</returns>
     public static bool IsCompatible(Version providedVersion, Version referencedVersion)
-        => providedVersion.Major == referencedVersion.Major && providedVersion >= referencedVersion;
+    {
+        return providedVersion.Major == referencedVersion.Major && providedVersion >= referencedVersion;
+    }
 }

@@ -11,7 +11,7 @@ namespace EByte.Splicer.Loading;
 /// <param name="sharedAssemblies">Assembly names the host shares with all plug-ins.</param>
 internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
 {
-    private static readonly Lazy<Dictionary<string, string>> s_trustedPlatformAssemblies = new(() =>
+    private static readonly Lazy<Dictionary<string, string>> _trustedPlatformAssemblies = new(() =>
         ((AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string) ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase)
@@ -172,7 +172,7 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
             return true;
         }
 
-        if (s_trustedPlatformAssemblies.Value.TryGetValue(name, out var path))
+        if (_trustedPlatformAssemblies.Value.TryGetValue(name, out var path))
         {
             try
             {

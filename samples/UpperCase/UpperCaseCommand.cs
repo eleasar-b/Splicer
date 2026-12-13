@@ -8,5 +8,8 @@ namespace EByte.Splicer.Samples.UpperCase;
 internal sealed class UpperCaseCommand(IFormatter formatter) : ICommand
 {
     /// <inheritdoc />
-    public string Execute(string input) => formatter.Format(input);
+    public string Execute(string input)
+    {
+        return formatter.Format(input);
+    }
 }

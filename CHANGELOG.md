@@ -31,6 +31,8 @@
   `Lifecycle`, `Caches`, `Controllers`, ...). The samples are `EByte.Splicer.Samples.<folder>`;
   `Samples.HostContracts` and `Samples.WebHost` are now `HostContracts` and `WebHost`.
 - Variables are named after their type (`PluginHost pluginHost`, not `host`).
+- Methods have block bodies instead of `=>` expressions, and static fields use `_camelCase`
+  like the others (no `s_`/`t_` prefix). Both rules are checked by the build.
 
 ## 0.3.0
 

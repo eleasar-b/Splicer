@@ -10,7 +10,7 @@ internal static class LeakRoots
     private const BindingFlags StaticFields = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     /// <summary>Framework types whose static fields commonly hold plug-in code, and what such a reference means.</summary>
-    private static readonly (Type? Type, LeakKind Kind)[] s_frameworkTypes =
+    private static readonly (Type? Type, LeakKind Kind)[] _frameworkTypes =
     [
         (typeof(Timer).Assembly.GetType("System.Threading.TimerQueue"), LeakKind.Timer),
         (typeof(ThreadPool), LeakKind.ThreadPoolWorkItem),
@@ -25,17 +25,19 @@ internal static class LeakRoots
     /// <param name="sharedAssemblies">The shared assembly names.</param>
     /// <returns>One root per static field.</returns>
     public static IEnumerable<GraphRoot> SharedStatics(IReadOnlySet<string> sharedAssemblies)
-        => AppDomain.CurrentDomain.GetAssemblies()
+    {
+        return AppDomain.CurrentDomain.GetAssemblies()
             .Where(a => sharedAssemblies.Contains(a.GetName().Name ?? "") && AssemblyLoadContext.GetLoadContext(a)?.IsCollectible == false)
             .SelectMany(LoadableTypes)
             .SelectMany(t => Statics(t, LeakKind.StaticField, pluginKey: null));
+    }
 
     /// <summary>Gets well-known framework state: timers, the thread pool, process-wide events.</summary>
     /// <returns>The roots.</returns>
     public static IEnumerable<GraphRoot> Framework()
     {
         yield return new GraphRoot("AssemblyLoadContext.Default", LeakKind.StaticField, AssemblyLoadContext.Default);
-        foreach (var (type, leakKind) in s_frameworkTypes)
+        foreach (var (type, leakKind) in _frameworkTypes)
         {
             if (type is null)
             {

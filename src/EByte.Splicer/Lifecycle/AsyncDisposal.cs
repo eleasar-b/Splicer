@@ -10,5 +10,7 @@ internal static class AsyncDisposal
     /// </summary>
     /// <param name="asyncDisposable">The object to dispose.</param>
     public static void Wait(IAsyncDisposable asyncDisposable)
-        => Task.Run(() => asyncDisposable.DisposeAsync().AsTask()).GetAwaiter().GetResult();
+    {
+        Task.Run(() => asyncDisposable.DisposeAsync().AsTask()).GetAwaiter().GetResult();
+    }
 }

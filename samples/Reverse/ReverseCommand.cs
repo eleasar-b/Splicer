@@ -8,5 +8,8 @@ namespace EByte.Splicer.Samples.Reverse;
 internal sealed class ReverseCommand(IFormatter formatter) : ICommand
 {
     /// <inheritdoc />
-    public string Execute(string input) => formatter.Format(input);
+    public string Execute(string input)
+    {
+        return formatter.Format(input);
+    }
 }

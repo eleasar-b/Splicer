@@ -16,7 +16,10 @@ public static class FaultSwitches
     public static int Stopped { get; private set; }
 
     /// <summary>Called by the plug-in in <c>OnStopping</c>.</summary>
-    public static void ReportStopped() => Stopped++;
+    public static void ReportStopped()
+    {
+        Stopped++;
+    }
 
     /// <summary>Turns all faults off.</summary>
     public static void Reset()

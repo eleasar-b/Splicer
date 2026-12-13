@@ -13,5 +13,8 @@ public static class EmittedPluginServices
 
     /// <summary>Adds the registrations chosen by the test.</summary>
     /// <param name="services">The plug-in's services.</param>
-    public static void Configure(IServiceCollection services) => Registrations?.Invoke(services);
+    public static void Configure(IServiceCollection services)
+    {
+        Registrations?.Invoke(services);
+    }
 }

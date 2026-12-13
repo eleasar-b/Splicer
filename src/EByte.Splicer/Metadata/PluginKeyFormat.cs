@@ -14,7 +14,10 @@ internal static partial class PluginKeyFormat
     /// <summary>Checks whether a key has the required format.</summary>
     /// <param name="key">The key.</param>
     /// <returns>True if the key is valid.</returns>
-    public static bool IsValid(string? key) => key is { Length: > 0 and <= MaxLength } && Pattern().IsMatch(key);
+    public static bool IsValid(string? key)
+    {
+        return key is { Length: > 0 and <= MaxLength } && Pattern().IsMatch(key);
+    }
 
     // \z, not $: $ also matches before a trailing line break
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*\z", RegexOptions.CultureInvariant)]

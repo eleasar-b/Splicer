@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using EByte.Splicer.Diagnostics;
 using EByte.Splicer.Extensions;
 using EByte.Splicer.Loading;
 using EByte.Splicer.Metadata;
@@ -92,13 +93,17 @@ internal sealed class PluginTransitions(
 
     /// <summary>Stops and unloads plug-ins in the given order. Errors are recorded in the result.</summary>
     /// <param name="order">The keys, dependents first.</param>
-    /// <param name="unloadResult">Receives the load contexts and the errors.</param>
-    public void Unload(IEnumerable<string> order, UnloadResult unloadResult)
+    /// <param name="leakDetector">Explains leaks if the plug-ins stay in memory.</param>
+    /// <returns>The load contexts and the errors.</returns>
+    public UnloadResult Unload(IEnumerable<string> order, LeakDetector leakDetector)
     {
+        var unloadResult = new UnloadResult(leakDetector);
         foreach (var key in order)
         {
             UnloadOne(key, unloadResult);
         }
+
+        return unloadResult;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -11,9 +11,11 @@ internal static class PluginActivator
     /// <returns>The new plug-in instance.</returns>
     /// <exception cref="PluginException">There is no or more than one implementation.</exception>
     public static IPlugin Create(PluginDescriptor pluginDescriptor, PluginLoadContext pluginLoadContext)
-        => pluginDescriptor.IsContractPackage
+    {
+        return pluginDescriptor.IsContractPackage
             ? new ContractPackage()
             : CreateEntryPoint(pluginLoadContext.LoadMainAssembly());
+    }
 
     /// <summary>Creates the single public <see cref="IPlugin"/> implementation of an assembly.</summary>
     /// <param name="assembly">The plug-in's main assembly.</param>

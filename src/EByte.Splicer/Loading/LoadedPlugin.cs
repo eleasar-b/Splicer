@@ -33,8 +33,10 @@ internal sealed record LoadedPlugin(
     /// <param name="serviceType">A closed service type.</param>
     /// <returns>True if the plug-in may provide implementations of it.</returns>
     public bool Registers(Type serviceType)
-        => _ownServiceTypes.Contains(serviceType)
-           || (serviceType.IsConstructedGenericType && _ownServiceTypes.Contains(serviceType.GetGenericTypeDefinition()));
+    {
+        return _ownServiceTypes.Contains(serviceType)
+               || (serviceType.IsConstructedGenericType && _ownServiceTypes.Contains(serviceType.GetGenericTypeDefinition()));
+    }
 
     /// <summary>
     /// Resolves only the implementations the plug-in registered itself, not the forwarded ones of its

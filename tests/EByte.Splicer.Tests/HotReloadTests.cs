@@ -5,7 +5,7 @@ namespace EByte.Splicer.Tests;
 [Collection(SerialTests.Name)]
 public sealed class HotReloadTests
 {
-    private static readonly TimeSpan s_eventTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan _eventTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>Reloading a plug-in also reloads its dependents, and the old generation is collected.</summary>
     [Fact]
@@ -51,7 +51,7 @@ public sealed class HotReloadTests
 
         var dll = Path.Combine(pluginSandbox["Greeter"], "Greeter.dll");
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
-        var pluginReloadedEventArgs = await reloaded.WaitAsync(s_eventTimeout);
+        var pluginReloadedEventArgs = await reloaded.WaitAsync(_eventTimeout);
 
         Assert.Equal(["Greeter", "Shouter"], pluginReloadedEventArgs.Loaded.Select(p => p.Key));
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(pluginHost, "World"));
@@ -70,12 +70,12 @@ public sealed class HotReloadTests
 
         var loaded = NextEvent.Of<PluginReloadedEventArgs>(h => pluginWatcher.Reloaded += h);
         CopyFolder(sourcePluginSandbox["Shouter"], pluginSandbox["Shouter"]);
-        Assert.Equal(["Shouter"], (await loaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Key));
+        Assert.Equal(["Shouter"], (await loaded.WaitAsync(_eventTimeout)).Loaded.Select(p => p.Key));
         Assert.Equal("HELLO, WORLD!", TestHost.Shout(pluginHost, "World"));
 
         var unloaded = NextEvent.Of<PluginReloadedEventArgs>(h => pluginWatcher.Reloaded += h);
         Directory.Delete(pluginSandbox["Shouter"], recursive: true);
-        var pluginReloadedEventArgs = await unloaded.WaitAsync(s_eventTimeout);
+        var pluginReloadedEventArgs = await unloaded.WaitAsync(_eventTimeout);
 
         Assert.Equal(["Shouter"], pluginReloadedEventArgs.Unloaded!.UnloadedPlugins);
         Assert.False(pluginHost.IsLoaded("Shouter"));
@@ -93,7 +93,7 @@ public sealed class HotReloadTests
         var failed = NextEvent.Of<PluginReloadFailedEventArgs>(h => pluginWatcher.ReloadFailed += h);
 
         Corrupt(pluginSandbox, "Greeter");
-        var pluginReloadFailedEventArgs = await failed.WaitAsync(s_eventTimeout);
+        var pluginReloadFailedEventArgs = await failed.WaitAsync(_eventTimeout);
 
         Assert.Equal(pluginSandbox["Greeter"], pluginReloadFailedEventArgs.Directory);
         Assert.IsType<PluginException>(pluginReloadFailedEventArgs.Error);
@@ -112,7 +112,7 @@ public sealed class HotReloadTests
 
         var dll = Path.Combine(pluginSandbox["Greeter"], "Greeter.dll");
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
-        var pluginReloadedEventArgs = await reloaded.WaitAsync(s_eventTimeout);
+        var pluginReloadedEventArgs = await reloaded.WaitAsync(_eventTimeout);
 
         Assert.NotNull(pluginReloadedEventArgs.Unloaded);
         Assert.Equal(["Greeter"], pluginReloadedEventArgs.Loaded.Select(p => p.Key));
@@ -148,11 +148,13 @@ public sealed class HotReloadTests
         var dll = Path.Combine(pluginSandbox["Greeter"], "Greeter.dll");
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
 
-        Assert.Equal(["Greeter"], (await reloaded.WaitAsync(s_eventTimeout)).Loaded.Select(p => p.Key));
+        Assert.Equal(["Greeter"], (await reloaded.WaitAsync(_eventTimeout)).Loaded.Select(p => p.Key));
     }
 
     private static void Corrupt(PluginSandbox pluginSandbox, string plugin)
-        => File.WriteAllBytes(Path.Combine(pluginSandbox[plugin], plugin + ".dll"), [0x4D, 0x5A, 0x00, 0x01]);
+    {
+        File.WriteAllBytes(Path.Combine(pluginSandbox[plugin], plugin + ".dll"), [0x4D, 0x5A, 0x00, 0x01]);
+    }
 
     private static void CopyFolder(string from, string to)
     {

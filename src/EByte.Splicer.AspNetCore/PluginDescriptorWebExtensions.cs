@@ -7,7 +7,7 @@ namespace EByte.Splicer.AspNetCore;
 public static class PluginDescriptorWebExtensions
 {
     // Characters that would be decoded or cut off when the path becomes part of a URL
-    private static readonly char[] s_urlSpecial = ['%', '?', '#', ':'];
+    private static readonly char[] _urlSpecial = ['%', '?', '#', ':'];
 
     /// <summary>The web frontend of a plug-in.</summary>
     /// <param name="pluginDescriptor">The plug-in.</param>
@@ -31,8 +31,10 @@ public static class PluginDescriptorWebExtensions
     /// <param name="name">The property name.</param>
     /// <returns>The value, or null if not set.</returns>
     internal static string? RawValue(PluginDescriptor pluginDescriptor, string name)
-        => pluginDescriptor.AssemblyAttributes.FirstOrDefault(a => a.TypeName == typeof(SplicerWebPluginAttribute).FullName)
+    {
+        return pluginDescriptor.AssemblyAttributes.FirstOrDefault(a => a.TypeName == typeof(SplicerWebPluginAttribute).FullName)
             ?.NamedArguments.GetValueOrDefault(name) as string;
+    }
 
     /// <summary>Checks that a path stays inside <c>wwwroot</c> and normalizes it to forward slashes.</summary>
     /// <param name="path">The path as written.</param>
@@ -44,7 +46,7 @@ public static class PluginDescriptorWebExtensions
             || normalized.Length == 0
             || normalized.StartsWith('/')
             || Path.IsPathRooted(path)
-            || normalized.IndexOfAny(s_urlSpecial) >= 0
+            || normalized.IndexOfAny(_urlSpecial) >= 0
             || normalized.Split('/').Any(s => s is "" or "." or "..")
             ? null
             : normalized;

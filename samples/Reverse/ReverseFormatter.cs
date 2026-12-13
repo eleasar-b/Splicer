@@ -6,5 +6,8 @@ namespace EByte.Splicer.Samples.Reverse;
 internal sealed class ReverseFormatter : IFormatter
 {
     /// <inheritdoc />
-    public string Format(string text) => new(text.Reverse().ToArray());
+    public string Format(string text)
+    {
+        return new(text.Reverse().ToArray());
+    }
 }

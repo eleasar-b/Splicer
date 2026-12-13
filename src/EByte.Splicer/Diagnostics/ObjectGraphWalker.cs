@@ -198,20 +198,27 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext assemblyLoadContext,
     }
 
     private static bool IsScalar(Type type)
-        => type.IsPrimitive || type.IsEnum || type.IsPointer || type.IsFunctionPointer || type.IsByRef || type == typeof(string) || type == typeof(decimal);
+    {
+        return type.IsPrimitive || type.IsEnum || type.IsPointer || type.IsFunctionPointer || type.IsByRef || type == typeof(string) || type == typeof(decimal);
+    }
 
     private static bool IsLeaf(object value)
-        => value is MemberInfo or Assembly or Module or Pointer or WeakReference;
-
-    private bool IsTarget(object value) => value switch
     {
-        AssemblyLoadContext context => ReferenceEquals(context, assemblyLoadContext),
-        Type type => BelongsTo(type),
-        MemberInfo memberInfo => BelongsTo(memberInfo.DeclaringType),
-        Assembly assembly => ReferenceEquals(AssemblyLoadContext.GetLoadContext(assembly), assemblyLoadContext),
-        Module module => ReferenceEquals(AssemblyLoadContext.GetLoadContext(module.Assembly), assemblyLoadContext),
-        _ => BelongsTo(value.GetType()),
-    };
+        return value is MemberInfo or Assembly or Module or Pointer or WeakReference;
+    }
+
+    private bool IsTarget(object value)
+    {
+        return value switch
+        {
+            AssemblyLoadContext context => ReferenceEquals(context, assemblyLoadContext),
+            Type type => BelongsTo(type),
+            MemberInfo memberInfo => BelongsTo(memberInfo.DeclaringType),
+            Assembly assembly => ReferenceEquals(AssemblyLoadContext.GetLoadContext(assembly), assemblyLoadContext),
+            Module module => ReferenceEquals(AssemblyLoadContext.GetLoadContext(module.Assembly), assemblyLoadContext),
+            _ => BelongsTo(value.GetType()),
+        };
+    }
 
     private bool BelongsTo(Type? type)
     {
@@ -231,14 +238,17 @@ internal sealed class ObjectGraphWalker(AssemblyLoadContext assemblyLoadContext,
         return belongs;
     }
 
-    private static string Describe(object value) => value switch
+    private static string Describe(object value)
     {
-        AssemblyLoadContext context => $"its load context '{context.Name}'",
-        Type type => $"its type {type.FullName}",
-        MemberInfo memberInfo => $"its member {memberInfo.DeclaringType?.FullName}.{memberInfo.Name}",
-        Assembly assembly => $"its assembly {assembly.GetName().Name}",
-        _ => $"an instance of {value.GetType().FullName}",
-    };
+        return value switch
+        {
+            AssemblyLoadContext context => $"its load context '{context.Name}'",
+            Type type => $"its type {type.FullName}",
+            MemberInfo memberInfo => $"its member {memberInfo.DeclaringType?.FullName}.{memberInfo.Name}",
+            Assembly assembly => $"its assembly {assembly.GetName().Name}",
+            _ => $"an instance of {value.GetType().FullName}",
+        };
+    }
 
     private static GraphHit Hit(GraphRoot graphRoot, List<GraphNode> nodes, int index, string target, string? eventName)
     {

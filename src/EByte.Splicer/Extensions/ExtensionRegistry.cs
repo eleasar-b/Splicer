@@ -20,7 +20,9 @@ internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolv
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<T> GetAll<T>()
         where T : class
-        => resolve(typeof(T)).Cast<T>().ToList();
+    {
+        return resolve(typeof(T)).Cast<T>().ToList();
+    }
 
     /// <summary>Creates a view for the host. The extension point must not come from a plug-in.</summary>
     /// <typeparam name="T">The extension point.</typeparam>
@@ -44,9 +46,11 @@ internal sealed class ExtensionRegistry(Func<Type, IReadOnlyList<object>> resolv
 
     /// <summary>Checks a type, its generic arguments and its element type for collectible assemblies.</summary>
     private static bool ComesFromPlugin(Type type)
-        => AssemblyLoadContext.GetLoadContext(type.Assembly)?.IsCollectible == true
-           || (type.HasElementType && ComesFromPlugin(type.GetElementType()!))
-           || (type.IsConstructedGenericType && type.GenericTypeArguments.Any(ComesFromPlugin));
+    {
+        return AssemblyLoadContext.GetLoadContext(type.Assembly)?.IsCollectible == true
+               || (type.HasElementType && ComesFromPlugin(type.GetElementType()!))
+               || (type.IsConstructedGenericType && type.GenericTypeArguments.Any(ComesFromPlugin));
+    }
 
     /// <summary>Starts sending notifications to a subscriber.</summary>
     /// <param name="extensionSubscriber">The subscriber.</param>

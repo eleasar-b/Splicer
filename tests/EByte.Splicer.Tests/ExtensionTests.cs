@@ -57,7 +57,11 @@ public sealed class ExtensionTests
         using var pluginHost = TestHost.Create();
         var commands = pluginHost.GetExtensions<ICommand>();
         var changes = new List<string>();
-        void OnChanged(object? sender, ExtensionsChangedEventArgs e) => changes.Add($"{e.Change} {e.PluginKey}");
+        void OnChanged(object? sender, ExtensionsChangedEventArgs e)
+        {
+            changes.Add($"{e.Change} {e.PluginKey}");
+        }
+
         commands.Changed += OnChanged;
 
         pluginHost.LoadAll(pluginSandbox.Root);
@@ -81,7 +85,11 @@ public sealed class ExtensionTests
         using var pluginHost = TestHost.Create();
         var sources = pluginHost.GetExtensions<IValueSource<string>>();
         var changes = new List<string>();
-        void OnChanged(object? sender, ExtensionsChangedEventArgs e) => changes.Add($"{e.Change} {e.PluginKey}");
+        void OnChanged(object? sender, ExtensionsChangedEventArgs e)
+        {
+            changes.Add($"{e.Change} {e.PluginKey}");
+        }
+
         sources.Changed += OnChanged;
         EmittedPluginServices.Registrations = s => s.AddSingleton(typeof(IValueSource<>), typeof(ValueSource<>));
         try
@@ -142,18 +150,32 @@ public sealed class ExtensionTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static List<string> Names(IExtensions<IValueSource<string>> sources) => sources.GetAll().Select(s => s.Name).ToList();
+    private static List<string> Names(IExtensions<IValueSource<string>> sources)
+    {
+        return sources.GetAll().Select(s => s.Name).ToList();
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string Run(PluginHost pluginHost, string input) => pluginHost.GetService<IPipeline>()!.Run(input);
+    private static string Run(PluginHost pluginHost, string input)
+    {
+        return pluginHost.GetService<IPipeline>()!.Run(input);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static IReadOnlyList<string> Changes(PluginHost pluginHost) => pluginHost.GetService<IPipeline>()!.Changes;
+    private static IReadOnlyList<string> Changes(PluginHost pluginHost)
+    {
+        return pluginHost.GetService<IPipeline>()!.Changes;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int Count(IExtensions<ICommand> commands) => commands.GetAll().Count;
+    private static int Count(IExtensions<ICommand> commands)
+    {
+        return commands.GetAll().Count;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static List<string> RunCommands(IExtensions<ICommand> commands, string input)
-        => commands.GetAll().Select(c => c.Execute(input)).ToList();
+    {
+        return commands.GetAll().Select(c => c.Execute(input)).ToList();
+    }
 }

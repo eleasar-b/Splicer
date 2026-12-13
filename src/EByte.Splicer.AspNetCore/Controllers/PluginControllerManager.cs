@@ -126,9 +126,15 @@ internal sealed partial class PluginControllerManager : IDisposable
         return controllerFeature.Controllers.Count > 0;
     }
 
-    private void OnPluginLoaded(object? sender, PluginEventArgs e) => Add(e.Plugin.Key);
+    private void OnPluginLoaded(object? sender, PluginEventArgs e)
+    {
+        Add(e.Plugin.Key);
+    }
 
-    private void OnPluginUnloading(object? sender, PluginEventArgs e) => Remove(e.Plugin.Key);
+    private void OnPluginUnloading(object? sender, PluginEventArgs e)
+    {
+        Remove(e.Plugin.Key);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void Add(string pluginKey)

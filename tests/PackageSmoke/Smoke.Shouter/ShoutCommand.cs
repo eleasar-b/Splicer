@@ -8,5 +8,8 @@ namespace EByte.Splicer.Smoke.Shouter;
 internal sealed class ShoutCommand(IGreeter greeter) : ICommand
 {
     /// <inheritdoc />
-    public string Execute(string input) => greeter.Greet(input).ToUpperInvariant();
+    public string Execute(string input)
+    {
+        return greeter.Greet(input).ToUpperInvariant();
+    }
 }

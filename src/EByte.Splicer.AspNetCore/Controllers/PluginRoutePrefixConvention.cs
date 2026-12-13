@@ -23,7 +23,9 @@ internal sealed class PluginRoutePrefixConvention(string template, Func<Assembly
     /// <param name="key">The plug-in key.</param>
     /// <returns>The prefix.</returns>
     public static string Prefix(string template, string key)
-        => template.Replace(Placeholder, key.ToLowerInvariant(), StringComparison.Ordinal);
+    {
+        return template.Replace(Placeholder, key.ToLowerInvariant(), StringComparison.Ordinal);
+    }
 
     /// <inheritdoc />
     public void Apply(ApplicationModel applicationModel)

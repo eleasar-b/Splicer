@@ -11,5 +11,8 @@ public sealed class PluginEndpointMetadata(string pluginKey)
     public string PluginKey { get; } = pluginKey;
 
     /// <inheritdoc />
-    public override string ToString() => $"Plug-in: {PluginKey}";
+    public override string ToString()
+    {
+        return $"Plug-in: {PluginKey}";
+    }
 }

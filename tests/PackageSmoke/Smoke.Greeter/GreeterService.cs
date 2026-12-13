@@ -6,5 +6,8 @@ namespace EByte.Splicer.Smoke.Greeter;
 internal sealed class GreeterService : IGreeter
 {
     /// <inheritdoc />
-    public string Greet(string name) => $"Hello, {name}!";
+    public string Greet(string name)
+    {
+        return $"Hello, {name}!";
+    }
 }

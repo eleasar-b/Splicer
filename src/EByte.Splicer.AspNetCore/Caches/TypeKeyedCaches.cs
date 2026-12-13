@@ -10,7 +10,9 @@ internal static class TypeKeyedCaches
     /// <param name="fieldType">The field's type.</param>
     /// <returns>True for e.g. <c>ConcurrentDictionary&lt;Type, T&gt;</c>.</returns>
     public static bool IsKeyedByType(Type fieldType)
-        => fieldType.IsConstructedGenericType && fieldType.GenericTypeArguments[0] == typeof(Type);
+    {
+        return fieldType.IsConstructedGenericType && fieldType.GenericTypeArguments[0] == typeof(Type);
+    }
 
     /// <summary>Removes plug-in types from every type-keyed dictionary in the instance fields of an object.</summary>
     /// <param name="owner">The object that holds the caches.</param>

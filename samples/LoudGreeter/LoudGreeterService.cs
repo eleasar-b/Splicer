@@ -6,5 +6,8 @@ namespace EByte.Splicer.Samples.LoudGreeter;
 internal sealed class LoudGreeterService : IGreeter
 {
     /// <inheritdoc />
-    public string Greet(string name) => $"HEY, {name.ToUpperInvariant()}!";
+    public string Greet(string name)
+    {
+        return $"HEY, {name.ToUpperInvariant()}!";
+    }
 }

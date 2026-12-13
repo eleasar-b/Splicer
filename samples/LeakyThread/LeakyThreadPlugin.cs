@@ -17,7 +17,10 @@ public sealed class LeakyThreadPlugin : IPlugin
     }
 
     /// <inheritdoc />
-    public void OnStarted(IServiceProvider serviceProvider) => new Thread(Run) { IsBackground = true }.Start();
+    public void OnStarted(IServiceProvider serviceProvider)
+    {
+        new Thread(Run) { IsBackground = true }.Start();
+    }
 
     /// <inheritdoc />
     public void OnStopping()

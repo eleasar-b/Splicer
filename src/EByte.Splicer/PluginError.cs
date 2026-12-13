@@ -18,11 +18,13 @@ public sealed record PluginError(string PluginKey, string ExceptionType, string 
     /// <param name="exception">The exception.</param>
     /// <returns>The detached copy.</returns>
     internal static PluginError From(string pluginKey, Exception exception)
-        => new(
+    {
+        return new(
             pluginKey,
             exception.GetType().FullName ?? exception.GetType().Name,
             Describe(exception, e => e.Message),
             Describe(exception, e => e.ToString()));
+    }
 
     /// <summary>
     /// Reads text from an exception that plug-in code threw. Its overridden <c>Message</c> or
@@ -45,5 +47,8 @@ public sealed record PluginError(string PluginKey, string ExceptionType, string 
 
     /// <summary>Returns the plug-in key and the full exception text.</summary>
     /// <returns>A description of the error.</returns>
-    public override string ToString() => $"{PluginKey}: {Details}";
+    public override string ToString()
+    {
+        return $"{PluginKey}: {Details}";
+    }
 }

@@ -12,11 +12,20 @@ internal sealed class AttributeArgumentTypeProvider : ICustomAttributeTypeProvid
     {
     }
 
-    public string GetPrimitiveType(PrimitiveTypeCode primitiveTypeCode) => primitiveTypeCode.ToString();
+    public string GetPrimitiveType(PrimitiveTypeCode primitiveTypeCode)
+    {
+        return primitiveTypeCode.ToString();
+    }
 
-    public string GetSystemType() => "System.Type";
+    public string GetSystemType()
+    {
+        return "System.Type";
+    }
 
-    public string GetSZArrayType(string elementType) => elementType + "[]";
+    public string GetSZArrayType(string elementType)
+    {
+        return elementType + "[]";
+    }
 
     // Full names, so that IsSystemType recognizes System.Type parameters.
     public string GetTypeFromDefinition(MetadataReader metadataReader, TypeDefinitionHandle typeDefinitionHandle, byte rawTypeKind)
@@ -31,11 +40,23 @@ internal sealed class AttributeArgumentTypeProvider : ICustomAttributeTypeProvid
         return FullName(metadataReader.GetString(typeReference.Namespace), metadataReader.GetString(typeReference.Name));
     }
 
-    public string GetTypeFromSerializedName(string name) => name;
+    public string GetTypeFromSerializedName(string name)
+    {
+        return name;
+    }
 
-    public PrimitiveTypeCode GetUnderlyingEnumType(string type) => PrimitiveTypeCode.Int32;
+    public PrimitiveTypeCode GetUnderlyingEnumType(string type)
+    {
+        return PrimitiveTypeCode.Int32;
+    }
 
-    public bool IsSystemType(string type) => type == "System.Type";
+    public bool IsSystemType(string type)
+    {
+        return type == "System.Type";
+    }
 
-    private static string FullName(string ns, string name) => ns.Length == 0 ? name : ns + "." + name;
+    private static string FullName(string ns, string name)
+    {
+        return ns.Length == 0 ? name : ns + "." + name;
+    }
 }

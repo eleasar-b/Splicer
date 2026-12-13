@@ -27,7 +27,7 @@ internal sealed class FallbackServiceProvider(IServiceProvider pluginServiceProv
     : IKeyedServiceProvider, IServiceProviderIsKeyedService
 {
     // Only types without plug-in types get here (see Resolve), so the cache cannot keep a plug-in alive.
-    private static readonly ConcurrentDictionary<Type, Type?> s_aspNetCoreOptions = new();
+    private static readonly ConcurrentDictionary<Type, Type?> _aspNetCoreOptions = new();
 
     /// <inheritdoc />
     public object? GetService(Type serviceType)
@@ -46,28 +46,36 @@ internal sealed class FallbackServiceProvider(IServiceProvider pluginServiceProv
 
     /// <inheritdoc />
     public object? GetKeyedService(Type serviceType, object? serviceKey)
-        => Resolve(
+    {
+        return Resolve(
             serviceType,
             () => (pluginServiceProvider as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey),
             () => (hostServiceProvider as IKeyedServiceProvider)?.GetKeyedService(serviceType, serviceKey));
+    }
 
     /// <inheritdoc />
     public object GetRequiredKeyedService(Type serviceType, object? serviceKey)
-        => GetKeyedService(serviceType, serviceKey)
-           ?? throw new InvalidOperationException($"No service for type '{serviceType}' with key '{serviceKey}' has been registered.");
+    {
+        return GetKeyedService(serviceType, serviceKey)
+               ?? throw new InvalidOperationException($"No service for type '{serviceType}' with key '{serviceKey}' has been registered.");
+    }
 
     /// <inheritdoc />
     public bool IsService(Type serviceType)
-        => serviceType == typeof(IServiceProvider)
-           || (TryPlugin(() => pluginServiceProvider.GetService(typeof(IServiceProviderIsService))) as IServiceProviderIsService)?.IsService(serviceType) == true
-           || (!CollectibleTypes.Involves(serviceType)
-               && (hostServiceProvider.GetService(typeof(IServiceProviderIsService)) as IServiceProviderIsService)?.IsService(serviceType) == true);
+    {
+        return serviceType == typeof(IServiceProvider)
+               || (TryPlugin(() => pluginServiceProvider.GetService(typeof(IServiceProviderIsService))) as IServiceProviderIsService)?.IsService(serviceType) == true
+               || (!CollectibleTypes.Involves(serviceType)
+                   && (hostServiceProvider.GetService(typeof(IServiceProviderIsService)) as IServiceProviderIsService)?.IsService(serviceType) == true);
+    }
 
     /// <inheritdoc />
     public bool IsKeyedService(Type serviceType, object? serviceKey)
-        => (TryPlugin(() => pluginServiceProvider.GetService(typeof(IServiceProviderIsKeyedService))) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true
-           || (!CollectibleTypes.Involves(serviceType)
-               && (hostServiceProvider.GetService(typeof(IServiceProviderIsKeyedService)) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true);
+    {
+        return (TryPlugin(() => pluginServiceProvider.GetService(typeof(IServiceProviderIsKeyedService))) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true
+               || (!CollectibleTypes.Involves(serviceType)
+                   && (hostServiceProvider.GetService(typeof(IServiceProviderIsKeyedService)) as IServiceProviderIsKeyedService)?.IsKeyedService(serviceType, serviceKey) == true);
+    }
 
     private object? Resolve(Type serviceType, Func<object?> fromPlugin, Func<object?> fromHost)
     {
@@ -77,7 +85,7 @@ internal sealed class FallbackServiceProvider(IServiceProvider pluginServiceProv
         }
 
         Func<object?> pluginFirst = () => TryPlugin(fromPlugin);
-        var hostFirst = s_aspNetCoreOptions.GetOrAdd(serviceType, AspNetCoreOptionsType) is { } optionsType && !PluginConfigures(optionsType);
+        var hostFirst = _aspNetCoreOptions.GetOrAdd(serviceType, AspNetCoreOptionsType) is { } optionsType && !PluginConfigures(optionsType);
         var service = hostFirst ? fromHost() : pluginFirst();
         return service is null || IsEmptySequence(service)
             ? (hostFirst ? pluginFirst() : fromHost()) ?? service
@@ -86,17 +94,21 @@ internal sealed class FallbackServiceProvider(IServiceProvider pluginServiceProv
 
     /// <summary>Returns <c>T</c> for an options service such as <c>IOptions&lt;T&gt;</c> of an ASP.NET Core type, otherwise null.</summary>
     private static Type? AspNetCoreOptionsType(Type serviceType)
-        => serviceType.IsConstructedGenericType
-           && serviceType.GetGenericTypeDefinition().Namespace == "Microsoft.Extensions.Options"
-           && serviceType.GenericTypeArguments is [var optionsType]
-           && optionsType.Assembly.GetName().Name?.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal) == true
-            ? optionsType
-            : null;
+    {
+        return serviceType.IsConstructedGenericType
+               && serviceType.GetGenericTypeDefinition().Namespace == "Microsoft.Extensions.Options"
+               && serviceType.GenericTypeArguments is [var optionsType]
+               && optionsType.Assembly.GetName().Name?.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal) == true
+                ? optionsType
+                : null;
+    }
 
     private bool PluginConfigures(Type optionsType)
-        => TryPlugin(() => pluginServiceProvider.GetService(typeof(IServiceProviderIsService))) is IServiceProviderIsService serviceProviderIsService
-           && (serviceProviderIsService.IsService(typeof(IConfigureOptions<>).MakeGenericType(optionsType))
-               || serviceProviderIsService.IsService(typeof(IPostConfigureOptions<>).MakeGenericType(optionsType)));
+    {
+        return TryPlugin(() => pluginServiceProvider.GetService(typeof(IServiceProviderIsService))) is IServiceProviderIsService serviceProviderIsService
+               && (serviceProviderIsService.IsService(typeof(IConfigureOptions<>).MakeGenericType(optionsType))
+                   || serviceProviderIsService.IsService(typeof(IPostConfigureOptions<>).MakeGenericType(optionsType)));
+    }
 
     /// <summary>
     /// Resolves from the plug-in. If the plug-in was unloaded while the request was still running
@@ -115,5 +127,8 @@ internal sealed class FallbackServiceProvider(IServiceProvider pluginServiceProv
     }
 
     /// <summary>Microsoft DI resolves <c>IEnumerable&lt;T&gt;</c> without registrations to an empty array.</summary>
-    private static bool IsEmptySequence(object service) => service is Array { Length: 0 };
+    private static bool IsEmptySequence(object service)
+    {
+        return service is Array { Length: 0 };
+    }
 }

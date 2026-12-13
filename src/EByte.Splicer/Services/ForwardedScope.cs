@@ -41,9 +41,15 @@ internal sealed class ForwardedScope : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Disposes the source scope and with it the service's dependencies.</summary>
-    public void Dispose() => _asyncServiceScope?.Dispose();
+    public void Dispose()
+    {
+        _asyncServiceScope?.Dispose();
+    }
 
     /// <summary>Disposes the source scope and with it the service's dependencies.</summary>
     /// <returns>A task that completes when the scope is disposed.</returns>
-    public ValueTask DisposeAsync() => _asyncServiceScope?.DisposeAsync() ?? ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        return _asyncServiceScope?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
 }

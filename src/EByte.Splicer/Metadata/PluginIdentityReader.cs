@@ -48,6 +48,7 @@ internal static class PluginIdentityReader
 
     /// <summary>Drops the build metadata (<c>+&lt;commit&gt;</c>) that the SDK appends to the informational version.</summary>
     private static string? WithoutBuildMetadata(string? version)
-        => version?.IndexOf('+', StringComparison.Ordinal) is > 0 and var plus ? version[..plus] : version;
-
+    {
+        return version?.IndexOf('+', StringComparison.Ordinal) is > 0 and var plus ? version[..plus] : version;
+    }
 }

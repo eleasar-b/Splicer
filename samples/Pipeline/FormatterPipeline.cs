@@ -36,13 +36,22 @@ internal sealed class FormatterPipeline : IPipeline
     }
 
     /// <inheritdoc />
-    public string Run(string input) => _formatters.GetAll().Aggregate(input, (text, formatter) => formatter.Format(text));
+    public string Run(string input)
+    {
+        return _formatters.GetAll().Aggregate(input, (text, formatter) => formatter.Format(text));
+    }
 
     /// <inheritdoc />
-    public void KeepFormatters() => _kept = _formatters.GetAll();
+    public void KeepFormatters()
+    {
+        _kept = _formatters.GetAll();
+    }
 
     /// <inheritdoc />
-    public void ForgetFormatters() => _kept = null;
+    public void ForgetFormatters()
+    {
+        _kept = null;
+    }
 
     private void OnChanged(object? sender, ExtensionsChangedEventArgs e)
     {

@@ -6,5 +6,8 @@ namespace EByte.Splicer.Samples.Faulty;
 internal sealed class FaultyCommand : ICommand
 {
     /// <inheritdoc />
-    public string Execute(string input) => input;
+    public string Execute(string input)
+    {
+        return input;
+    }
 }

@@ -9,5 +9,8 @@ namespace EByte.Splicer.Samples.LoudGreeter;
 internal sealed class GreetAllCommand(IExtensions<IGreeter> greeters) : ICommand
 {
     /// <inheritdoc />
-    public string Execute(string input) => string.Join(" | ", greeters.GetAll().Select(g => g.Greet(input)));
+    public string Execute(string input)
+    {
+        return string.Join(" | ", greeters.GetAll().Select(g => g.Greet(input)));
+    }
 }

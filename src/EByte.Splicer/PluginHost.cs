@@ -51,7 +51,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
         _extensionRegistry = new ExtensionRegistry(_pluginTable.ResolveAll);
         var pluginLifecycle = new PluginLifecycle(_shared, new PluginServiceBuilder(hostServiceProvider, hostServices, splicerOptions, _shared, _extensionRegistry));
         _pluginTransitions = new PluginTransitions(_pluginTable, pluginLifecycle, _extensionRegistry, this);
-        _leakDetector = new LeakDetector(_shared, hostServiceProvider, LivePlugins, this, _extensionRegistry);
+        _leakDetector = new LeakDetector(_shared, hostServiceProvider, _pluginTable.Snapshot, this, _extensionRegistry);
     }
 
     /// <summary>Raised after a plug-in has been loaded and started.</summary>
@@ -161,7 +161,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     {
         lock (_gateLock)
         {
-            return UnloadAll(_pluginTable.UnloadOrder(_pluginTable.Require(pluginKey).Key));
+            return _pluginTransitions.Unload(_pluginTable.UnloadOrder(_pluginTable.Require(pluginKey).Key), _leakDetector);
         }
     }
 
@@ -189,7 +189,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             var remaining = _pluginTable.Descriptors().Where(d => !order.Contains(d.Key, PluginKeyFormat.Comparer));
             var plan = _dependencyResolver.Plan(remaining, fresh);
 
-            var unloadResult = UnloadAll(order);
+            var unloadResult = _pluginTransitions.Unload(order, _leakDetector);
             return new ReloadResult(unloadResult, _pluginTransitions.LoadOrThrow(plan, unloadResult));
         }
     }
@@ -232,7 +232,9 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<TService> GetServices<TService>()
         where TService : class
-        => _pluginTable.ResolveAll(typeof(TService)).Cast<TService>().ToList();
+    {
+        return _pluginTable.ResolveAll(typeof(TService)).Cast<TService>().ToList();
+    }
 
     /// <summary>
     /// Gets a live view on all implementations of an extension point, with notifications when
@@ -245,7 +247,9 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <exception cref="ArgumentException"><typeparamref name="TService"/> comes from a plug-in.</exception>
     public IExtensions<TService> GetExtensions<TService>()
         where TService : class
-        => _extensionRegistry.CreateForHost<TService>();
+    {
+        return _extensionRegistry.CreateForHost<TService>();
+    }
 
     /// <summary>
     /// Unloads all plug-ins. Errors are written to <see cref="Trace"/>. Afterwards the host cannot
@@ -263,7 +267,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             _disposed = true;
             while (_pluginTable.InLoadOrder.Count > 0)
             {
-                foreach (var pluginError in UnloadAll(_pluginTable.UnloadOrder(_pluginTable.InLoadOrder[0].Key)).StopErrors)
+                foreach (var pluginError in _pluginTransitions.Unload(_pluginTable.UnloadOrder(_pluginTable.InLoadOrder[0].Key), _leakDetector).StopErrors)
                 {
                     Trace.TraceWarning($"Splicer: error while unloading plug-ins on dispose: {pluginError}");
                 }
@@ -272,26 +276,20 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     }
 
     /// <inheritdoc />
-    void IPluginHostEvents.OnLoaded(PluginDescriptor pluginDescriptor) => PluginLoaded?.Invoke(this, new PluginEventArgs(pluginDescriptor));
-
-    /// <inheritdoc />
-    void IPluginHostEvents.OnUnloading(PluginDescriptor pluginDescriptor) => PluginUnloading?.Invoke(this, new PluginEventArgs(pluginDescriptor));
-
-    /// <inheritdoc />
-    void IPluginHostEvents.OnUnloaded(PluginDescriptor pluginDescriptor) => PluginUnloaded?.Invoke(this, new PluginEventArgs(pluginDescriptor));
-
-    private List<LoadedPlugin> LivePlugins()
+    void IPluginHostEvents.OnLoaded(PluginDescriptor pluginDescriptor)
     {
-        lock (_gateLock)
-        {
-            return [.. _pluginTable.InLoadOrder];
-        }
+        PluginLoaded?.Invoke(this, new PluginEventArgs(pluginDescriptor));
     }
 
-    private UnloadResult UnloadAll(List<string> order)
+    /// <inheritdoc />
+    void IPluginHostEvents.OnUnloading(PluginDescriptor pluginDescriptor)
     {
-        var unloadResult = new UnloadResult(_leakDetector);
-        _pluginTransitions.Unload(order, unloadResult);
-        return unloadResult;
+        PluginUnloading?.Invoke(this, new PluginEventArgs(pluginDescriptor));
+    }
+
+    /// <inheritdoc />
+    void IPluginHostEvents.OnUnloaded(PluginDescriptor pluginDescriptor)
+    {
+        PluginUnloaded?.Invoke(this, new PluginEventArgs(pluginDescriptor));
     }
 }

@@ -24,17 +24,32 @@ internal sealed class PluginTable(Lock gateLock)
     /// <param name="key">The plug-in key.</param>
     public LoadedPlugin this[string key] => _byKey[key];
 
+    /// <summary>Copies the loaded plug-ins in load order; takes the host's lock, so any thread may call it.</summary>
+    /// <returns>The copy.</returns>
+    public List<LoadedPlugin> Snapshot()
+    {
+        lock (gateLock)
+        {
+            return [.. _loadOrder];
+        }
+    }
+
     /// <summary>Gets a loaded plug-in.</summary>
     /// <param name="key">The plug-in key.</param>
     /// <returns>The plug-in.</returns>
     /// <exception cref="PluginException">The plug-in is not loaded.</exception>
     public LoadedPlugin Require(string key)
-        => _byKey.TryGetValue(key, out var loadedPlugin) ? loadedPlugin : throw new PluginException($"Plug-in '{key}' is not loaded.");
+    {
+        return _byKey.TryGetValue(key, out var loadedPlugin) ? loadedPlugin : throw new PluginException($"Plug-in '{key}' is not loaded.");
+    }
 
     /// <summary>Checks whether a plug-in is loaded.</summary>
     /// <param name="key">The plug-in key.</param>
     /// <returns>True if it is loaded.</returns>
-    public bool Contains(string key) => _byKey.ContainsKey(key);
+    public bool Contains(string key)
+    {
+        return _byKey.ContainsKey(key);
+    }
 
     /// <summary>Adds a plug-in at the end of the load order.</summary>
     /// <param name="loadedPlugin">The plug-in.</param>
@@ -48,7 +63,10 @@ internal sealed class PluginTable(Lock gateLock)
     /// Lets other threads resolve the plug-ins that have finished starting. Until then only the
     /// thread that holds the host's lock sees them, so a start that fails hands nothing out.
     /// </summary>
-    public void PublishStarted() => UpdateResolvable();
+    public void PublishStarted()
+    {
+        UpdateResolvable();
+    }
 
     /// <summary>Removes exactly this plug-in instance if it is present.</summary>
     /// <param name="loadedPlugin">The plug-in.</param>
@@ -78,13 +96,18 @@ internal sealed class PluginTable(Lock gateLock)
 
     /// <summary>Gets the descriptors of all loaded plug-ins in load order.</summary>
     /// <returns>The descriptors.</returns>
-    public List<PluginDescriptor> Descriptors() => _loadOrder.Select(p => p.Descriptor).ToList();
+    public List<PluginDescriptor> Descriptors()
+    {
+        return _loadOrder.Select(p => p.Descriptor).ToList();
+    }
 
     /// <summary>Gets the plug-ins that registered <paramref name="serviceType"/> themselves, in load order.</summary>
     /// <param name="serviceType">The service type.</param>
     /// <returns>The plug-ins.</returns>
     public IEnumerable<LoadedPlugin> Owners(Type serviceType)
-        => (gateLock.IsHeldByCurrentThread ? Resolvable() : _resolvable).Where(p => p.Registers(serviceType));
+    {
+        return (gateLock.IsHeldByCurrentThread ? Resolvable() : _resolvable).Where(p => p.Registers(serviceType));
+    }
 
     /// <summary>
     /// Resolves the implementations of a service type that the plug-ins registered themselves. A
@@ -96,7 +119,9 @@ internal sealed class PluginTable(Lock gateLock)
     // NoInlining: the resolved plug-in objects must not stay in a caller's stack frame.
     [MethodImpl(MethodImplOptions.NoInlining)]
     public List<object> ResolveAll(Type serviceType)
-        => Owners(serviceType).SelectMany(p => p.ResolveOwn(serviceType)).ToList();
+    {
+        return Owners(serviceType).SelectMany(p => p.ResolveOwn(serviceType)).ToList();
+    }
 
     /// <summary>
     /// Gets a plug-in and everything that depends on it, directly or indirectly, in unload order:
@@ -111,9 +136,15 @@ internal sealed class PluginTable(Lock gateLock)
         return order;
     }
 
-    private LoadedPlugin[] Resolvable() => [.. _loadOrder.Where(p => !_unloading.Contains(p))];
+    private LoadedPlugin[] Resolvable()
+    {
+        return [.. _loadOrder.Where(p => !_unloading.Contains(p))];
+    }
 
-    private void UpdateResolvable() => _resolvable = Resolvable();
+    private void UpdateResolvable()
+    {
+        _resolvable = Resolvable();
+    }
 
     private void Collect(string key, List<string> order)
     {

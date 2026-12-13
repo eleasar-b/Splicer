@@ -51,5 +51,7 @@ public sealed class RoutePrefixTests
     /// <summary>A prefix without the key would let plug-ins collide, so it is refused.</summary>
     [Fact]
     public void Prefix_without_placeholder_is_refused()
-        => Assert.Throws<ArgumentException>(() => new PluginControllerOptions { RoutePrefix = "api" });
+    {
+        Assert.Throws<ArgumentException>(() => new PluginControllerOptions { RoutePrefix = "api" });
+    }
 }

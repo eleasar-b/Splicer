@@ -53,7 +53,10 @@ internal sealed partial class PluginCacheCleanup : IDisposable
     /// <summary>Runs one step and logs its failure.</summary>
     /// <param name="name">The step's name, for the log.</param>
     /// <param name="step">The step.</param>
-    public void Step(string name, Action step) => FrameworkCaches.Run(name, step, LogCleanupFailed);
+    public void Step(string name, Action step)
+    {
+        FrameworkCaches.Run(name, step, LogCleanupFailed);
+    }
 
     /// <summary>Stops waiting for running requests.</summary>
     public void Dispose()
@@ -82,7 +85,10 @@ internal sealed partial class PluginCacheCleanup : IDisposable
         Step("MVC caches", _mvcCaches.Clear);
     }
 
-    private void LogCleanupFailed(string step, Exception ex) => LogCleanupFailed(_logger, ex, step);
+    private void LogCleanupFailed(string step, Exception ex)
+    {
+        LogCleanupFailed(_logger, ex, step);
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cleaning up after a plug-in failed in step '{Step}'. The plug-in may stay in memory.")]
     private static partial void LogCleanupFailed(ILogger logger, Exception exception, string step);

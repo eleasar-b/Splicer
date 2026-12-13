@@ -11,7 +11,10 @@ namespace EByte.Splicer.AspNetCore.Controllers;
 internal sealed class PluginHostShutdown(PluginHost pluginHost) : IHostedService
 {
     /// <inheritdoc />
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
 
     /// <inheritdoc />
     public Task StopAsync(CancellationToken cancellationToken)

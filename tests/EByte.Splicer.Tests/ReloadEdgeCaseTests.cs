@@ -5,7 +5,7 @@ namespace EByte.Splicer.Tests;
 [Collection(SerialTests.Name)]
 public sealed class ReloadEdgeCaseTests
 {
-    private static readonly TimeSpan s_eventTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan _eventTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>A plug-in folder that is a link switched to a new release is reloaded from the new target.</summary>
     [Fact]
@@ -50,7 +50,7 @@ public sealed class ReloadEdgeCaseTests
 
         var dll = Path.Combine(root, "Greeter", "Greeter.dll");
         await File.WriteAllBytesAsync(dll, await File.ReadAllBytesAsync(dll));
-        var pluginReloadedEventArgs = await reloaded.WaitAsync(s_eventTimeout);
+        var pluginReloadedEventArgs = await reloaded.WaitAsync(_eventTimeout);
 
         Assert.NotNull(pluginReloadedEventArgs.Unloaded);
         Assert.Equal(["Greeter"], pluginReloadedEventArgs.Loaded.Select(p => p.Key));
@@ -96,7 +96,7 @@ public sealed class ReloadEdgeCaseTests
         var copy = Path.Combine(pluginSandbox.Root, "Copy");
         Directory.CreateDirectory(copy);
         File.Copy(Path.Combine(sourcePluginSandbox["Greeter"], "Greeter.dll"), Path.Combine(copy, "Greeter.dll"));
-        var pluginReloadFailedEventArgs = await failed.WaitAsync(s_eventTimeout);
+        var pluginReloadFailedEventArgs = await failed.WaitAsync(_eventTimeout);
 
         Assert.IsType<ObjectDisposedException>(pluginReloadFailedEventArgs.Error);
     }

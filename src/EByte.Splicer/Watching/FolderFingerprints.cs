@@ -9,7 +9,7 @@ namespace EByte.Splicer.Watching;
 /// </summary>
 internal sealed class FolderFingerprints
 {
-    private static readonly string[] s_relevantSuffixes = [".dll", ".so", ".dylib", ".pdb", ".deps.json", ".runtimeconfig.json"];
+    private static readonly string[] _relevantSuffixes = [".dll", ".so", ".dylib", ".pdb", ".deps.json", ".runtimeconfig.json"];
 
     private readonly Dictionary<string, string> _known = new(PluginPaths.Comparer);
 
@@ -17,11 +17,16 @@ internal sealed class FolderFingerprints
     /// <param name="path">The file path.</param>
     /// <returns>True for assemblies, native libraries, symbols and runtime configuration files.</returns>
     public static bool IsRelevant(string path)
-        => s_relevantSuffixes.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+    {
+        return _relevantSuffixes.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Remembers the current state of a folder.</summary>
     /// <param name="folder">The plug-in folder.</param>
-    public void Remember(string folder) => _known[folder] = Compute(folder);
+    public void Remember(string folder)
+    {
+        _known[folder] = Compute(folder);
+    }
 
     /// <summary>Checks whether a folder differs from its remembered state.</summary>
     /// <param name="folder">The plug-in folder.</param>

@@ -15,7 +15,9 @@ public sealed class LoudGreeterPlugin : IPlugin
 {
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
-        => services
+    {
+        services
             .AddSingleton<IGreeter, LoudGreeterService>()
             .AddSingleton<ICommand, GreetAllCommand>();
+    }
 }

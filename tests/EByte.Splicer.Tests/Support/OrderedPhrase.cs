@@ -12,5 +12,8 @@ internal sealed class OrderedPhrase : IGreetingPhrase, IDisposable
     public string Phrase => "Hello";
 
     /// <inheritdoc />
-    public void Dispose() => Events.Add("phrase disposed");
+    public void Dispose()
+    {
+        Events.Add("phrase disposed");
+    }
 }

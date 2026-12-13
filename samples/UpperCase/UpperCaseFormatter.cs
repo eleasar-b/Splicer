@@ -6,5 +6,8 @@ namespace EByte.Splicer.Samples.UpperCase;
 internal sealed class UpperCaseFormatter : IFormatter
 {
     /// <inheritdoc />
-    public string Format(string text) => text.ToUpperInvariant();
+    public string Format(string text)
+    {
+        return text.ToUpperInvariant();
+    }
 }

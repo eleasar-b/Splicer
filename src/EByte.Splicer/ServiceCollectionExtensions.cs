@@ -6,7 +6,7 @@ namespace EByte.Splicer;
 public static class ServiceCollectionExtensions
 {
     [ThreadStatic]
-    private static bool t_creatingHost;
+    private static bool _creatingHost;
 
     /// <summary>
     /// Registers <see cref="PluginHost"/> as a singleton. Host services that the options expose can
@@ -45,19 +45,19 @@ public static class ServiceCollectionExtensions
         {
             // The host resolves the exposed singletons while it is created; one of them that needs
             // the host would make the container call this factory again.
-            if (t_creatingHost)
+            if (_creatingHost)
             {
                 throw new InvalidOperationException("The PluginHost is being created; a service it resolves depends on it.");
             }
 
-            t_creatingHost = true;
+            _creatingHost = true;
             try
             {
                 return new PluginHost(splicerOptions, sp, services);
             }
             finally
             {
-                t_creatingHost = false;
+                _creatingHost = false;
             }
         });
         return services;

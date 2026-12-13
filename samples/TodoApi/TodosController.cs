@@ -14,13 +14,19 @@ public sealed partial class TodosController(TodoStore todoStore, ILogger<TodosCo
     /// <summary>Gets all items.</summary>
     /// <returns>The items.</returns>
     [HttpGet]
-    public IReadOnlyList<TodoItem> GetAll() => todoStore.All();
+    public IReadOnlyList<TodoItem> GetAll()
+    {
+        return todoStore.All();
+    }
 
     /// <summary>Gets an item.</summary>
     /// <param name="id">The item's id.</param>
     /// <returns>The item, or 404.</returns>
     [HttpGet("{id:int}")]
-    public ActionResult<TodoItem> Get(int id) => todoStore.Find(id) is { } todoItem ? todoItem : NotFound();
+    public ActionResult<TodoItem> Get(int id)
+    {
+        return todoStore.Find(id) is { } todoItem ? todoItem : NotFound();
+    }
 
     /// <summary>Adds an item.</summary>
     /// <param name="newTodo">The new item.</param>
@@ -60,7 +66,10 @@ public sealed partial class TodosController(TodoStore todoStore, ILogger<TodosCo
     [HttpGet("/health")]
     [HttpGet("~/health-app")]
     [HttpGet("/~/health-root")]
-    public ActionResult<string> Health() => Ok("ok");
+    public ActionResult<string> Health()
+    {
+        return Ok("ok");
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Request {Number} served by plug-in {PluginKey}")]
     private static partial void LogServed(ILogger logger, int number, string pluginKey);

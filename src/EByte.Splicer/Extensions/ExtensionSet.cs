@@ -59,7 +59,10 @@ internal sealed class ExtensionSet<T>(ExtensionRegistry extensionRegistry) : IEx
 
     /// <inheritdoc />
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public IReadOnlyList<T> GetAll() => extensionRegistry.GetAll<T>();
+    public IReadOnlyList<T> GetAll()
+    {
+        return extensionRegistry.GetAll<T>();
+    }
 
     /// <inheritdoc />
     public void Notify(ExtensionsChangedEventArgs extensionsChangedEventArgs, List<Exception> errors)

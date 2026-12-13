@@ -36,5 +36,7 @@ internal static class AssemblyAttributeReader
     }
 
     private static object? ToPlainValue(object? value)
-        => value is ImmutableArray<CustomAttributeTypedArgument<string>> array ? array.Select(a => ToPlainValue(a.Value)).ToArray() : value;
+    {
+        return value is ImmutableArray<CustomAttributeTypedArgument<string>> array ? array.Select(a => ToPlainValue(a.Value)).ToArray() : value;
+    }
 }

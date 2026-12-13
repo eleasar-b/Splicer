@@ -34,13 +34,17 @@ internal static class ParameterBindingCacheCleanup
     /// <summary>Checks that the cache can be found: a loaded cache type with type-keyed dictionaries.</summary>
     /// <returns>True if the cleanup has something to work on.</returns>
     public static bool CanFindCache()
-        => CacheTypes().Any(t => t.GetFields(InstanceFields).Any(f => TypeKeyedCaches.IsKeyedByType(f.FieldType)));
+    {
+        return CacheTypes().Any(t => t.GetFields(InstanceFields).Any(f => TypeKeyedCaches.IsKeyedByType(f.FieldType)));
+    }
 
     private static IEnumerable<Type> CacheTypes()
-        => AppDomain.CurrentDomain.GetAssemblies()
+    {
+        return AppDomain.CurrentDomain.GetAssemblies()
             .Where(a => a.GetName().Name?.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal) == true)
             .Select(a => a.GetType(CacheTypeName, throwOnError: false))
             .OfType<Type>();
+    }
 
     /// <summary>The cache's singletons, from its static fields and properties of the cache type or of <c>Lazy</c> of it.</summary>
     private static HashSet<object> Instances(Type cacheType)

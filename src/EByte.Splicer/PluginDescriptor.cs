@@ -82,7 +82,9 @@ public sealed record PluginDescriptor
     /// <param name="assemblyName">The assembly's simple name.</param>
     /// <returns>True if the assembly is one of the exports.</returns>
     internal bool ExportsAssembly(string assemblyName)
-        => Exports.Any(e => string.Equals(e.Name, assemblyName, StringComparison.OrdinalIgnoreCase));
+    {
+        return Exports.Any(e => string.Equals(e.Name, assemblyName, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Inspects a plug-in folder without loading any of its assemblies.</summary>
     /// <param name="pluginDirectory">The plug-in folder.</param>
@@ -191,9 +193,11 @@ public sealed record PluginDescriptor
     }
 
     private static bool IsFrameworkAssembly(string name)
-        => name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
-           || name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)
-           || name is "mscorlib" or "netstandard";
+    {
+        return name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
+               || name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)
+               || name is "mscorlib" or "netstandard";
+    }
 
     /// <returns>The main assembly, or null if the folder is a contract package.</returns>
     private static AssemblyFacts? FindMainAssembly(string dir, string folderName, List<AssemblyFacts> assemblies, HashSet<string> local, bool hasContracts)

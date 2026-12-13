@@ -11,5 +11,7 @@ public sealed class ShouterPlugin : IPlugin
 {
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
-        => services.AddSingleton<ICommand, ShoutCommand>();
+    {
+        services.AddSingleton<ICommand, ShoutCommand>();
+    }
 }

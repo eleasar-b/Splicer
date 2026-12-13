@@ -16,7 +16,9 @@ public sealed class TodoApiPlugin : IPlugin
 {
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
-        => services
+    {
+        services
             .AddSingleton<TodoStore>()
             .AddScoped<RequestStamp>();
+    }
 }

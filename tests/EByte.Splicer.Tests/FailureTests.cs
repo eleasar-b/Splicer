@@ -7,10 +7,16 @@ namespace EByte.Splicer.Tests;
 public sealed class FailureTests : IDisposable
 {
     /// <summary>Initializes a new instance with all faults off.</summary>
-    public FailureTests() => FaultSwitches.Reset();
+    public FailureTests()
+    {
+        FaultSwitches.Reset();
+    }
 
     /// <inheritdoc />
-    public void Dispose() => FaultSwitches.Reset();
+    public void Dispose()
+    {
+        FaultSwitches.Reset();
+    }
 
     /// <summary>An entry class that implements IPlugin through a generic base class is found.</summary>
     [Fact]
@@ -262,5 +268,7 @@ public sealed class FailureTests : IDisposable
 
     /// <summary>Changes Faulty.dll's write time, as a new deployment would.</summary>
     private static void Touch(PluginSandbox pluginSandbox, int minutesAhead)
-        => File.SetLastWriteTimeUtc(Path.Combine(pluginSandbox["Faulty"], "Faulty.dll"), DateTime.UtcNow.AddMinutes(minutesAhead));
+    {
+        File.SetLastWriteTimeUtc(Path.Combine(pluginSandbox["Faulty"], "Faulty.dll"), DateTime.UtcNow.AddMinutes(minutesAhead));
+    }
 }

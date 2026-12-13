@@ -17,7 +17,9 @@ public sealed class ContractTests
     [InlineData("2.0.0.0", "1.2.0.0", false)]
     [InlineData("1.2.0.0", "2.0.0.0", false)]
     public void Contract_version_policy(string provided, string referenced, bool expected)
-        => Assert.Equal(expected, ContractVersionPolicy.IsCompatible(Version.Parse(provided), Version.Parse(referenced)));
+    {
+        Assert.Equal(expected, ContractVersionPolicy.IsCompatible(Version.Parse(provided), Version.Parse(referenced)));
+    }
 
     /// <summary>A plug-in built against an incompatible contract version is skipped on load; the others load.</summary>
     [Fact]
@@ -84,5 +86,7 @@ public sealed class ContractTests
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static List<string> RunAll(PluginHost pluginHost, string input)
-        => pluginHost.GetServices<Samples.HostContracts.ICommand>().Select(c => c.Execute(input)).ToList();
+    {
+        return pluginHost.GetServices<Samples.HostContracts.ICommand>().Select(c => c.Execute(input)).ToList();
+    }
 }

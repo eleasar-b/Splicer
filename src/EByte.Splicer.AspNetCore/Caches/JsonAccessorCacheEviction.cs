@@ -16,12 +16,12 @@ namespace EByte.Splicer.AspNetCore.Caches;
 /// </remarks>
 internal static class JsonAccessorCacheEviction
 {
-    private static readonly TimeSpan[] s_delays = [TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(5)];
+    private static readonly TimeSpan[] _delays = [TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(5)];
 
     /// <summary>Runs the eviction twice: shortly after the entries have expired, and once more later.</summary>
     public static void Schedule()
     {
-        foreach (var delay in s_delays)
+        foreach (var delay in _delays)
         {
             _ = Task.Delay(delay).ContinueWith(static _ => BuildMetadata(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
@@ -34,6 +34,8 @@ internal static class JsonAccessorCacheEviction
     // A new instance is the point here, not a mistake.
 #pragma warning disable CA1869
     private static void BuildMetadata()
-        => JsonSerializer.Serialize(new EvictionProbe(0), new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() });
+    {
+        JsonSerializer.Serialize(new EvictionProbe(0), new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() });
+    }
 #pragma warning restore CA1869
 }

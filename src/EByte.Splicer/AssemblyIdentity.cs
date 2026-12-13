@@ -6,5 +6,8 @@ namespace EByte.Splicer;
 public sealed record AssemblyIdentity(string Name, Version Version)
 {
     /// <inheritdoc />
-    public override string ToString() => $"{Name} {Version}";
+    public override string ToString()
+    {
+        return $"{Name} {Version}";
+    }
 }

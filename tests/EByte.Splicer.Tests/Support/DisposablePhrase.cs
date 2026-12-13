@@ -6,7 +6,10 @@ namespace EByte.Splicer.Tests.Support;
 internal sealed class DisposablePhrase : IGreetingPhrase, IDisposable
 {
     /// <summary>Initializes a new instance.</summary>
-    public DisposablePhrase() => LastCreated = new WeakReference(this);
+    public DisposablePhrase()
+    {
+        LastCreated = new WeakReference(this);
+    }
 
     /// <summary>Gets a weak reference to the most recently created instance.</summary>
     public static WeakReference? LastCreated { get; private set; }

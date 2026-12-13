@@ -14,7 +14,7 @@ namespace EByte.Splicer.AspNetCore.StaticFiles;
 /// </summary>
 internal sealed partial class PluginStaticFiles
 {
-    private static readonly FileExtensionContentTypeProvider s_fileExtensionContentTypeProvider = new();
+    private static readonly FileExtensionContentTypeProvider _fileExtensionContentTypeProvider = new();
     private readonly ConcurrentDictionary<string, PluginDescriptor> _plugins = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Initializes a new instance and starts following the plug-in host.</summary>
@@ -56,7 +56,7 @@ internal sealed partial class PluginStaticFiles
         var fileInfo = new FileInfo(Path.GetFullPath(Path.Combine(root, path)));
         if (!fileInfo.FullName.StartsWith(root, StringComparison.Ordinal)
             || !fileInfo.Exists
-            || !s_fileExtensionContentTypeProvider.TryGetContentType(fileInfo.Name, out var contentType))
+            || !_fileExtensionContentTypeProvider.TryGetContentType(fileInfo.Name, out var contentType))
         {
             // Unknown file types are not served, like the static file middleware does by default.
             return Results.NotFound();

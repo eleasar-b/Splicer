@@ -10,7 +10,10 @@ public sealed class UnloadResult
 
     private readonly LeakDetector _leakDetector;
 
-    internal UnloadResult(LeakDetector leakDetector) => _leakDetector = leakDetector;
+    internal UnloadResult(LeakDetector leakDetector)
+    {
+        _leakDetector = leakDetector;
+    }
 
     /// <summary>Gets the unloaded plug-ins in unload order (dependents first).</summary>
     public IReadOnlyList<string> UnloadedPlugins => _contexts.Select(c => c.Key).ToList();
@@ -78,7 +81,13 @@ public sealed class UnloadResult
             .ToList();
     }
 
-    internal void Add(string key, WeakReference contextWeakReference) => _contexts.Add((key, contextWeakReference));
+    internal void Add(string key, WeakReference contextWeakReference)
+    {
+        _contexts.Add((key, contextWeakReference));
+    }
 
-    internal void AddStopError(string key, Exception exception) => _stopErrors.Add(PluginError.From(key, exception));
+    internal void AddStopError(string key, Exception exception)
+    {
+        _stopErrors.Add(PluginError.From(key, exception));
+    }
 }

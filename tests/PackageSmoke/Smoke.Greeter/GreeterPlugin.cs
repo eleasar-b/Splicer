@@ -11,5 +11,7 @@ public sealed class GreeterPlugin : IPlugin
 {
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
-        => services.AddSingleton<IGreeter, GreeterService>();
+    {
+        services.AddSingleton<IGreeter, GreeterService>();
+    }
 }

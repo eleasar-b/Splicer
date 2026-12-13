@@ -77,14 +77,18 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     }
 
     protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
-        => _assemblyDependencyResolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } path
+    {
+        return _assemblyDependencyResolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } path
             ? LoadUnmanagedDllFromPath(path)
             : IntPtr.Zero;
+    }
 
     /// <summary>Loads the plug-in's main assembly.</summary>
     public Assembly LoadMainAssembly()
-        => LoadWithoutLocking(Descriptor.AssemblyPath
+    {
+        return LoadWithoutLocking(Descriptor.AssemblyPath
             ?? throw new InvalidOperationException($"'{Descriptor.Key}' is a contract package without a main assembly."));
+    }
 
     /// <summary>
     /// Loads from a stream instead of a path so the DLL file is not locked and a plug-in can

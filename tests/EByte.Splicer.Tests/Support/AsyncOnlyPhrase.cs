@@ -6,10 +6,10 @@ namespace EByte.Splicer.Tests.Support;
 /// <param name="asyncOnlyResource">The dependency.</param>
 internal sealed class AsyncOnlyPhrase(AsyncOnlyResource asyncOnlyResource) : IGreetingPhrase, IAsyncDisposable
 {
-    private static int s_disposed;
+    private static int _disposed;
 
     /// <summary>Gets how many instances were disposed.</summary>
-    public static int Disposed => s_disposed;
+    public static int Disposed => _disposed;
 
     /// <inheritdoc />
     public string Phrase => asyncOnlyResource.Text;
@@ -17,7 +17,7 @@ internal sealed class AsyncOnlyPhrase(AsyncOnlyResource asyncOnlyResource) : IGr
     /// <inheritdoc />
     public ValueTask DisposeAsync()
     {
-        Interlocked.Increment(ref s_disposed);
+        Interlocked.Increment(ref _disposed);
         return ValueTask.CompletedTask;
     }
 }
