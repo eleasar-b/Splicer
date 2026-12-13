@@ -5,7 +5,7 @@ for Splicer plug-ins and contract assemblies. It wraps `Microsoft.NET.Sdk`, so e
 from a normal class library still applies.
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.4.0">
+<Project Sdk="EByte.Splicer.Sdk/0.5.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
@@ -19,7 +19,7 @@ To set the version once for a whole solution, leave it out of the project files 
 `global.json`:
 
 ```json
-{ "msbuild-sdks": { "EByte.Splicer.Sdk": "0.4.0" } }
+{ "msbuild-sdks": { "EByte.Splicer.Sdk": "0.5.0" } }
 ```
 
 ## What it does
@@ -107,7 +107,7 @@ directly, and checks the project kind):
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EByte.Splicer.Abstractions" Version="0.4.0" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="EByte.Splicer.Abstractions" Version="0.5.0" ExcludeAssets="runtime" PrivateAssets="all" />
     <ProjectReference Include="../MyApp.Contracts/MyApp.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>
   <!-- A target, not Content items: MSBuild copies Content items into every project that references
