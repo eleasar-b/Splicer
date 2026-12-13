@@ -2,12 +2,18 @@ using System.Runtime.CompilerServices;
 
 namespace Splicer;
 
-/// <summary>The loaded plug-ins, by key and in load order. Not thread-safe; the host locks.</summary>
-internal sealed class PluginTable
+/// <summary>
+/// The loaded plug-ins, by key and in load order. Not thread-safe; the host locks. Only
+/// <see cref="Owners"/> and <see cref="ResolveAll"/> may be called without the lock: other threads
+/// then see a snapshot that leaves out plug-ins that are still starting.
+/// </summary>
+/// <param name="gate">The host's lock.</param>
+internal sealed class PluginTable(Lock gate)
 {
     private readonly Dictionary<string, LoadedPlugin> _byKey = new(PluginKeyFormat.Comparer);
     private readonly List<LoadedPlugin> _loadOrder = [];
     private readonly HashSet<LoadedPlugin> _unloading = new(ReferenceEqualityComparer.Instance);
+    private volatile LoadedPlugin[] _resolvable = []; // started and not unloading, in load order
 
     /// <summary>Gets the loaded plug-ins in load order.</summary>
     public IReadOnlyList<LoadedPlugin> InLoadOrder => _loadOrder;
@@ -36,6 +42,12 @@ internal sealed class PluginTable
         _loadOrder.Add(plugin);
     }
 
+    /// <summary>
+    /// Lets other threads resolve the plug-ins that have finished starting. Until then only the
+    /// thread that holds the host's lock sees them, so a start that fails hands nothing out.
+    /// </summary>
+    public void PublishStarted() => UpdateResolvable();
+
     /// <summary>Removes exactly this plug-in instance if it is present.</summary>
     /// <param name="plugin">The plug-in.</param>
     public void Remove(LoadedPlugin plugin)
@@ -47,6 +59,7 @@ internal sealed class PluginTable
         }
 
         _unloading.Remove(plugin);
+        UpdateResolvable();
     }
 
     /// <summary>
@@ -55,7 +68,11 @@ internal sealed class PluginTable
     /// is removed do not pick it up again.
     /// </summary>
     /// <param name="plugin">The plug-in.</param>
-    public void MarkUnloading(LoadedPlugin plugin) => _unloading.Add(plugin);
+    public void MarkUnloading(LoadedPlugin plugin)
+    {
+        _unloading.Add(plugin);
+        UpdateResolvable();
+    }
 
     /// <summary>Gets the descriptors of all loaded plug-ins in load order.</summary>
     /// <returns>The descriptors.</returns>
@@ -65,7 +82,7 @@ internal sealed class PluginTable
     /// <param name="serviceType">The service type.</param>
     /// <returns>The plug-ins.</returns>
     public IEnumerable<LoadedPlugin> Owners(Type serviceType)
-        => _loadOrder.Where(p => p.Registers(serviceType) && !_unloading.Contains(p));
+        => (gate.IsHeldByCurrentThread ? Resolvable() : _resolvable).Where(p => p.Registers(serviceType));
 
     /// <summary>
     /// Resolves the implementations of a service type that the plug-ins registered themselves. A
@@ -91,6 +108,10 @@ internal sealed class PluginTable
         Collect(key, order);
         return order;
     }
+
+    private LoadedPlugin[] Resolvable() => [.. _loadOrder.Where(p => !_unloading.Contains(p))];
+
+    private void UpdateResolvable() => _resolvable = Resolvable();
 
     private void Collect(string key, List<string> order)
     {

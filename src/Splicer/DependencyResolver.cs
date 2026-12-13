@@ -19,11 +19,18 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
     /// <summary>Plans loading <paramref name="candidates"/> next to the already loaded plug-ins.</summary>
     /// <param name="loaded">The plug-ins that are already loaded.</param>
     /// <param name="candidates">The plug-ins to load.</param>
+    /// <param name="failures">
+    /// If given, a candidate with missing or incompatible dependencies is left out of the plan and its
+    /// error is added here by key, instead of being thrown.
+    /// </param>
     /// <returns>The candidates in an order that loads dependencies first.</returns>
     /// <exception cref="PluginException">
     /// Duplicate or already loaded keys or ids, conflicting contracts, missing, incompatible or circular dependencies.
     /// </exception>
-    public IReadOnlyList<PlannedLoad> Plan(IEnumerable<PluginDescriptor> loaded, IReadOnlyList<PluginDescriptor> candidates)
+    public IReadOnlyList<PlannedLoad> Plan(
+        IEnumerable<PluginDescriptor> loaded,
+        IReadOnlyList<PluginDescriptor> candidates,
+        IDictionary<string, string>? failures = null)
     {
         var loadedList = loaded.ToList();
         CheckIdentities(loadedList, candidates);
@@ -35,12 +42,20 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
             AddExports(exporters, plugin);
         }
 
-        var dependencies = candidates.ToDictionary(
-            c => c.Key,
-            c => FindDependencies(c, exporters),
-            PluginKeyFormat.Comparer);
+        var dependencies = new Dictionary<string, List<string>>(PluginKeyFormat.Comparer);
+        foreach (var candidate in candidates)
+        {
+            try
+            {
+                dependencies[candidate.Key] = FindDependencies(candidate, exporters);
+            }
+            catch (PluginException ex) when (failures is not null)
+            {
+                failures[candidate.Key] = ex.Message;
+            }
+        }
 
-        return SortTopologically(candidates, dependencies);
+        return SortTopologically([.. candidates.Where(c => dependencies.ContainsKey(c.Key))], dependencies);
     }
 
     /// <summary>Rejects candidates whose key or id is used twice or by a loaded plug-in.</summary>

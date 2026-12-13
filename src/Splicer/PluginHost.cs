@@ -19,7 +19,7 @@ namespace Splicer;
 public sealed class PluginHost : IDisposable, IPluginHostEvents
 {
     private readonly Lock _gate = new();
-    private readonly PluginTable _plugins = new();
+    private readonly PluginTable _plugins;
     private readonly HashSet<string> _shared;
     private readonly DependencyResolver _resolver;
     private readonly ExtensionRegistry _extensions;
@@ -40,9 +40,10 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <param name="hostServices">The host's registrations.</param>
     internal PluginHost(SplicerOptions options, IServiceProvider? hostProvider, IEnumerable<ServiceDescriptor>? hostServices)
     {
+        _plugins = new PluginTable(_gate);
         _shared = options.AllSharedAssemblies();
         _resolver = new DependencyResolver(_shared);
-        _extensions = new ExtensionRegistry(ResolveAll);
+        _extensions = new ExtensionRegistry(_plugins.ResolveAll);
         var lifecycle = new PluginLifecycle(_shared, new PluginServiceBuilder(hostProvider, hostServices, options, _shared, _extensions));
         _transitions = new PluginTransitions(_plugins, lifecycle, _extensions, this);
         _leakDetector = new LeakDetector(_shared, hostProvider, LivePlugins, this, _extensions);
@@ -109,24 +110,35 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <param name="rootDirectory">The folder that contains one subfolder per plug-in.</param>
     /// <returns>The newly loaded plug-ins in load order.</returns>
     /// <exception cref="PluginException">
-    /// A plug-in cannot be loaded, or a folder contains a plug-in that is already loaded from another
-    /// folder. If plug-ins fail to start, the others are loaded anyway and listed in
-    /// <see cref="PluginException.Loaded"/>.
+    /// Some plug-ins cannot be loaded: a folder cannot be read, a plug-in's dependencies are missing or
+    /// incompatible, or it fails to start. Those plug-ins and the plug-ins that depend on them are
+    /// skipped; the others are loaded anyway and listed in <see cref="PluginException.Loaded"/>.
+    /// Nothing is loaded if two folders contain the same key or id, a folder contains a plug-in that
+    /// is already loaded from another folder, or dependencies are circular.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The host has been disposed.</exception>
     public IReadOnlyList<PluginDescriptor> LoadAll(string rootDirectory)
     {
-        var descriptors = Directory.EnumerateDirectories(rootDirectory)
-            .Where(dir => Directory.EnumerateFiles(dir, "*.dll").Any())
-            .Select(PluginDescriptor.Read)
-            .ToList();
+        var failed = new Dictionary<string, string>(PluginKeyFormat.Comparer); // by key, or by folder if unreadable
+        var descriptors = new List<PluginDescriptor>();
+        foreach (var dir in Directory.EnumerateDirectories(rootDirectory).Where(dir => Directory.EnumerateFiles(dir, "*.dll").Any()))
+        {
+            try
+            {
+                descriptors.Add(PluginDescriptor.Read(dir));
+            }
+            catch (PluginException ex)
+            {
+                failed[dir] = ex.Message;
+            }
+        }
 
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             // By folder, not by key: a new release in a loaded folder may have changed its key
             descriptors.RemoveAll(d => _plugins.InLoadOrder.Any(p => PluginPaths.Comparer.Equals(p.Descriptor.Directory, d.Directory)));
-            return LoadPlanned(_resolver.Plan(_plugins.Descriptors(), descriptors), unloaded: null);
+            return LoadPlanned(_resolver.Plan(_plugins.Descriptors(), descriptors, failed), unloaded: null, failed);
         }
     }
 
@@ -215,7 +227,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<TService> GetServices<TService>()
         where TService : class
-        => ResolveAll(typeof(TService)).Cast<TService>().ToList();
+        => _plugins.ResolveAll(typeof(TService)).Cast<TService>().ToList();
 
     /// <summary>
     /// Gets a live view on all implementations of an extension point, with notifications when
@@ -263,15 +275,6 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <inheritdoc />
     void IPluginHostEvents.OnUnloaded(PluginDescriptor plugin) => PluginUnloaded?.Invoke(this, new PluginEventArgs(plugin));
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private List<object> ResolveAll(Type serviceType)
-    {
-        lock (_gate)
-        {
-            return _plugins.ResolveAll(serviceType);
-        }
-    }
-
     private List<LoadedPlugin> LivePlugins()
     {
         lock (_gate)
@@ -280,9 +283,9 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
         }
     }
 
-    private List<PluginDescriptor> LoadPlanned(IReadOnlyList<PlannedLoad> plan, UnloadResult? unloaded)
+    private List<PluginDescriptor> LoadPlanned(IReadOnlyList<PlannedLoad> plan, UnloadResult? unloaded, Dictionary<string, string>? failed = null)
     {
-        var (loaded, failures) = _transitions.Load(plan);
+        var (loaded, failures) = _transitions.Load(plan, failed);
         if (failures.Count > 0)
         {
             throw new PluginException(string.Join(Environment.NewLine, failures), loaded, unloaded);

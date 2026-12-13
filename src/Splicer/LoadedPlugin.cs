@@ -42,7 +42,7 @@ internal sealed record LoadedPlugin(
     /// uses the instances afterwards, and transients it does not dispose are left to the garbage collector.
     /// </summary>
     /// <param name="serviceType">A closed service type.</param>
-    /// <returns>The implementations.</returns>
+    /// <returns>The implementations, or none if the plug-in is being stopped right now.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IEnumerable<object> ResolveOwn(Type serviceType)
     {
@@ -53,7 +53,18 @@ internal sealed record LoadedPlugin(
             return [];
         }
 
-        var all = ServicePositions.Resolve(Services.CreateScope().ServiceProvider, serviceType, matching) ?? [];
+        List<object?> all;
+        try
+        {
+            all = ServicePositions.Resolve(Services.CreateScope().ServiceProvider, serviceType, matching) ?? [];
+        }
+        catch (ObjectDisposedException ex) when (ex.ObjectName == nameof(IServiceProvider))
+        {
+            // Resolved without the host's lock: the plug-in was stopped meanwhile. Microsoft's container
+            // names itself IServiceProvider (a test checks this); the plug-in's own disposed objects still throw.
+            return [];
+        }
+
         return matching
             .Select((descriptor, index) => own.Contains(descriptor) && index < all.Count ? all[index] : null)
             .OfType<object>()

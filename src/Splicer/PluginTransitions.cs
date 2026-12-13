@@ -23,13 +23,16 @@ internal sealed class PluginTransitions(
     /// everything that depends on it; unrelated plug-ins are still loaded.
     /// </summary>
     /// <param name="plan">The load plan, dependencies first.</param>
+    /// <param name="failedEarlier">Plug-ins that failed before the plan (error by key); their dependents are skipped too.</param>
     /// <returns>The loaded plug-ins and the error messages of the skipped ones.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public (List<PluginDescriptor> Loaded, List<string> Failures) Load(IReadOnlyList<PlannedLoad> plan)
+    public (List<PluginDescriptor> Loaded, List<string> Failures) Load(
+        IReadOnlyList<PlannedLoad> plan,
+        IReadOnlyDictionary<string, string>? failedEarlier = null)
     {
         var loaded = new List<PluginDescriptor>();
-        var failures = new List<string>();
-        var failed = new HashSet<string>(PluginKeyFormat.Comparer);
+        var failures = failedEarlier?.Values.ToList() ?? [];
+        var failed = new HashSet<string>(failedEarlier?.Keys ?? [], PluginKeyFormat.Comparer);
         foreach (var step in plan)
         {
             if (step.DependencyKeys.FirstOrDefault(failed.Contains) is { } failedDependency)
@@ -51,6 +54,7 @@ internal sealed class PluginTransitions(
                 continue;
             }
 
+            plugins.PublishStarted();
             loaded.Add(step.Plugin);
             foreach (var error in extensions.Notify(plugins[step.Plugin.Key], ExtensionChange.Added))
             {

@@ -11,7 +11,8 @@ namespace Splicer;
 /// <remarks>
 /// <see cref="PluginHost.Reload"/> checks the new files before it unloads anything, so a broken or
 /// incompatible file leaves the running version in place. If the new version fails while it starts,
-/// the old one is already unloaded; <see cref="ReloadFailed"/> reports it. Events are raised on a thread-pool thread.
+/// the old one is already unloaded; <see cref="ReloadFailed"/> reports it. The plug-ins that depend on it
+/// are loaded again once it loads, even after a later fix. Events are raised on a thread-pool thread.
 /// </remarks>
 public sealed class PluginWatcher : IDisposable
 {
@@ -28,6 +29,7 @@ public sealed class PluginWatcher : IDisposable
     private readonly Lock _processGate = new();
     private readonly PendingFolders _pending;
     private readonly Dictionary<string, int> _attempts = new(PluginPaths.Comparer);
+    private readonly Dictionary<string, string[]> _waitingDependents = new(PluginPaths.Comparer); // by failed folder
     private TimeSpan _restartDelay;
     private bool _disposed;
 
@@ -220,7 +222,8 @@ public sealed class PluginWatcher : IDisposable
     private void Apply(string folder, HashSet<string> handled)
     {
         var normalized = PluginPaths.Normalize(folder);
-        var current = _host.Plugins.FirstOrDefault(p => PluginPaths.Comparer.Equals(p.Directory, normalized));
+        var plugins = _host.Plugins; // before a reload unloads the dependents
+        var current = plugins.FirstOrDefault(p => PluginPaths.Comparer.Equals(p.Directory, normalized));
         if (current is not null && handled.Contains(current.Key))
         {
             return; // already reloaded as a dependent of another changed plug-in
@@ -250,6 +253,12 @@ public sealed class PluginWatcher : IDisposable
 
             _attempts.Remove(folder);
             _fingerprints.Remember(folder);
+            if (_waitingDependents.Remove(normalized, out var dependents))
+            {
+                var loaded = _host.Plugins.Select(p => p.Directory).ToHashSet(PluginPaths.Comparer);
+                Schedule(dependents.Where(d => !loaded.Contains(d)));
+            }
+
             handled.UnionWith(args.Loaded.Select(p => p.Key));
             handled.UnionWith(args.Unloaded?.UnloadedPlugins ?? []);
             Raise(Reloaded, args);
@@ -258,6 +267,12 @@ public sealed class PluginWatcher : IDisposable
         {
             // Files may still be being copied; try again before giving up. Anything else is reported
             // right away: an exception on the timer thread would end the process.
+            if (ex is PluginException { Unloaded: { } unloaded })
+            {
+                // Reload unloaded the dependents too; they can only load again after this folder does
+                _waitingDependents[normalized] = [.. plugins.Where(p => unloaded.UnloadedPlugins.Contains(p.Key, PluginKeyFormat.Comparer)).Select(p => p.Directory)];
+            }
+
             var transient = ex is PluginException or IOException or UnauthorizedAccessException or BadImageFormatException;
             var attempts = _attempts.GetValueOrDefault(folder) + 1;
             if (transient && attempts < MaxAttempts)
