@@ -109,9 +109,11 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <param name="rootDirectory">The folder that contains one subfolder per plug-in.</param>
     /// <returns>The newly loaded plug-ins in load order.</returns>
     /// <exception cref="PluginException">
-    /// Some plug-ins cannot be loaded (unreadable folder, missing or incompatible dependencies, failed start):
-    /// they and their dependents are skipped, the others are loaded and listed in <see cref="PluginException.Loaded"/>.
-    /// Nothing is loaded for a duplicate key or id, a plug-in already loaded from another folder, or circular dependencies.
+    /// Some plug-ins cannot be loaded: a folder cannot be read, a plug-in's dependencies are missing or
+    /// incompatible, or it fails to start. Those plug-ins and the plug-ins that depend on them are
+    /// skipped; the others are loaded anyway and listed in <see cref="PluginException.Loaded"/>.
+    /// Nothing is loaded if two folders contain the same key or id, a folder contains a plug-in that
+    /// is already loaded from another folder, or dependencies are circular.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The host has been disposed.</exception>
     public IReadOnlyList<PluginDescriptor> LoadAll(string rootDirectory)

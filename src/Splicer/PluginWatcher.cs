@@ -91,7 +91,8 @@ public sealed class PluginWatcher : IDisposable
         _restartTimer.Dispose();
         lock (_processGate)
         {
-        } // waits for a running reload
+            // Waits for a running reload.
+        }
     }
 
     private void OnChanged(string path)
