@@ -32,8 +32,9 @@ exception messages, test names, commit messages and pull requests.
 - **Deliberate access modifiers.** Default to `internal` (or `private`); make something `public`
   only if it is part of the API that hosts or plug-in authors use. Seal classes not designed for
   inheritance.
-- **No file longer than 300 lines.** Split it instead. A justified exception needs the maintainer's
-  approval *before* the file grows past the limit.
+- **Aim for files under about 300 lines.** This is a guideline, not a hard limit: split a file when
+  it holds more than one responsibility, not just to get below the number. Never move code into
+  helpers where it does not belong only to save lines.
 - Follow the official
   [.NET C# coding conventions](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions)
   (enforced in part by `.editorconfig`).

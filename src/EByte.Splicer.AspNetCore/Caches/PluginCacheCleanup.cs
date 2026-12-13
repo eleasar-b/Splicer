@@ -4,8 +4,9 @@ using Microsoft.Extensions.Logging;
 namespace EByte.Splicer.AspNetCore.Caches;
 
 /// <summary>
-/// Removes an unloaded plug-in's types from ASP.NET Core's caches, right away and, if requests were
-/// still running, once more after they ended. No method throws: each step logs its own failure.
+/// Removes an unloaded plug-in's types from the caches of ASP.NET Core and System.Text.Json, which
+/// would otherwise keep the plug-in in memory: right away and, if requests were still running, once
+/// more after they ended. No method throws: each step logs its own failure and does not stop the others.
 /// </summary>
 internal sealed partial class PluginCacheCleanup : IDisposable
 {
@@ -27,7 +28,7 @@ internal sealed partial class PluginCacheCleanup : IDisposable
     /// <summary>Logs a warning if this ASP.NET Core version lacks caches that Splicer cleans up.</summary>
     public void WarnAboutMissingTargets()
     {
-        var missing = FrameworkCaches.MissingTargets().Concat(_mvcCaches.MissingTargets()).ToList();
+        var missing = MissingFrameworkTargets().Concat(_mvcCaches.MissingTargets()).ToList();
         if (missing.Count > 0)
         {
             LogMissingCacheTargets(_logger, string.Join(", ", missing));
@@ -55,7 +56,34 @@ internal sealed partial class PluginCacheCleanup : IDisposable
     /// <param name="step">The step.</param>
     public void Step(string name, Action step)
     {
-        FrameworkCaches.Run(name, step, LogCleanupFailed);
+        try
+        {
+            step();
+        }
+        catch (Exception ex)
+        {
+            LogCleanupFailed(_logger, ex, name);
+        }
+    }
+
+    /// <summary>Lists the process-wide caches whose internals cannot be found in this framework version.</summary>
+    /// <returns>The names of the caches that would not be cleaned.</returns>
+    internal static IEnumerable<string> MissingFrameworkTargets()
+    {
+        if (HotReloadCaches.FindMvcHotReloadService() is null)
+        {
+            yield return "MVC HotReloadService";
+        }
+
+        if (!ParameterBindingCacheCleanup.CanFindCache())
+        {
+            yield return "ParameterBindingMethodCache";
+        }
+
+        if (!TypeDescriptorCacheCleanup.CanFindCaches())
+        {
+            yield return "TypeDescriptor caches";
+        }
     }
 
     /// <summary>Stops waiting for running requests.</summary>
@@ -81,13 +109,11 @@ internal sealed partial class PluginCacheCleanup : IDisposable
 
     private void RemovePluginTypes()
     {
-        FrameworkCaches.RemovePluginTypes(LogCleanupFailed);
+        HotReloadCaches.Clear((handler, ex) => LogCleanupFailed(_logger, ex, handler));
+        Step("ParameterBindingMethodCache", ParameterBindingCacheCleanup.RemovePluginTypes);
+        Step("TypeDescriptor", TypeDescriptorCacheCleanup.RemovePluginTypes);
+        Step("System.Text.Json accessor cache", JsonAccessorCacheEviction.Schedule);
         Step("MVC caches", _mvcCaches.Clear);
-    }
-
-    private void LogCleanupFailed(string step, Exception ex)
-    {
-        LogCleanupFailed(_logger, ex, step);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cleaning up after a plug-in failed in step '{Step}'. The plug-in may stay in memory.")]

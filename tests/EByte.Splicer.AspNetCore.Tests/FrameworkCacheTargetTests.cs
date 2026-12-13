@@ -18,7 +18,7 @@ public sealed class FrameworkCacheTargetTests
         webTestHost.Plugins.Load(pluginSandbox["TodoApi"]);
         Assert.Equal(200, (await webTestHost.GetAsync("/api/todoapi/todos")).Status); // fills the caches
 
-        Assert.Empty(FrameworkCaches.MissingTargets());
+        Assert.Empty(PluginCacheCleanup.MissingFrameworkTargets());
         Assert.Empty(new MvcCaches(webTestHost.Services).MissingTargets());
     }
 }

@@ -176,7 +176,7 @@ public sealed class PluginWatcher : IDisposable
                 _restartTimer.Change(_restartDelay, Timeout.InfiniteTimeSpan);
             }
 
-            WatcherEvents.Raise(this, ReloadFailed, new PluginReloadFailedEventArgs(_root, ex));
+            Raise(ReloadFailed, new PluginReloadFailedEventArgs(_root, ex));
         }
     }
 
@@ -212,7 +212,7 @@ public sealed class PluginWatcher : IDisposable
             var handled = new HashSet<string>(PluginKeyFormat.Comparer);
             foreach (var folder in folders)
             {
-                if (onlyIfChanged.Contains(folder) && !_folderFingerprints.HasChanged(folder))
+                if (onlyIfChanged.Contains(folder) && !HasChanged(folder))
                 {
                     continue;
                 }
@@ -264,7 +264,7 @@ public sealed class PluginWatcher : IDisposable
 
             handled.UnionWith(pluginReloadedEventArgs.Loaded.Select(p => p.Key));
             handled.UnionWith(pluginReloadedEventArgs.Unloaded?.UnloadedPlugins ?? []);
-            WatcherEvents.Raise(this, Reloaded, pluginReloadedEventArgs);
+            Raise(Reloaded, pluginReloadedEventArgs);
         }
         catch (Exception ex)
         {
@@ -286,7 +286,32 @@ public sealed class PluginWatcher : IDisposable
             }
 
             _attempts.Remove(folder);
-            WatcherEvents.Raise(this, ReloadFailed, new PluginReloadFailedEventArgs(folder, ex));
+            Raise(ReloadFailed, new PluginReloadFailedEventArgs(folder, ex));
+        }
+    }
+
+    private bool HasChanged(string folder)
+    {
+        try
+        {
+            return _folderFingerprints.HasChanged(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true; // let Apply retry and report it
+        }
+    }
+
+    private void Raise<TArgs>(EventHandler<TArgs>? handler, TArgs args)
+    {
+        try
+        {
+            handler?.Invoke(this, args);
+        }
+        catch (Exception ex)
+        {
+            // An exception on the timer thread would end the process.
+            Trace.TraceError($"Splicer: a PluginWatcher event handler failed: {ex}");
         }
     }
 }

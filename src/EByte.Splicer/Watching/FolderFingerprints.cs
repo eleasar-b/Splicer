@@ -30,17 +30,10 @@ internal sealed class FolderFingerprints
 
     /// <summary>Checks whether a folder differs from its remembered state.</summary>
     /// <param name="folder">The plug-in folder.</param>
-    /// <returns>True if it changed, was never remembered or cannot be read (the reload then retries and reports it).</returns>
+    /// <returns>True if it changed or was never remembered.</returns>
     public bool HasChanged(string folder)
     {
-        try
-        {
-            return !_known.TryGetValue(folder, out var known) || known != Compute(folder);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return true;
-        }
+        return !_known.TryGetValue(folder, out var known) || known != Compute(folder);
     }
 
     private static string Compute(string folder)
