@@ -124,7 +124,7 @@ internal sealed class PluginTransitions(
         }
 
         pluginTable.Remove(loadedPlugin);
-        PluginLifecycle.Stop(loadedPlugin, unloadResult);
+        pluginLifecycle.Stop(loadedPlugin, unloadResult);
         if (Raise(pluginHostEvents.OnUnloaded, loadedPlugin.Descriptor) is { } unloadedErrorException)
         {
             unloadResult.AddStopError(key, unloadedErrorException);

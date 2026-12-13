@@ -49,7 +49,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
         _shared = splicerOptions.AllSharedAssemblies();
         _dependencyResolver = new DependencyResolver(_shared);
         _extensionRegistry = new ExtensionRegistry(_pluginTable.ResolveAll);
-        var pluginLifecycle = new PluginLifecycle(_shared, new PluginServiceBuilder(hostServiceProvider, hostServices, splicerOptions, _shared, _extensionRegistry));
+        var pluginLifecycle = new PluginLifecycle(_shared, new PluginServiceBuilder(hostServiceProvider, hostServices, splicerOptions, _shared, _extensionRegistry), splicerOptions.DisposePluginMeters);
         _pluginTransitions = new PluginTransitions(_pluginTable, pluginLifecycle, _extensionRegistry, this);
         _leakDetector = new LeakDetector(_shared, hostServiceProvider, _pluginTable.Snapshot, this, _extensionRegistry);
     }

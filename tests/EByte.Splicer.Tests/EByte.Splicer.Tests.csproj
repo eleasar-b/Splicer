@@ -22,6 +22,8 @@
     <ProjectReference Include="../../samples/Pipeline/Pipeline.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/LeakyTimer/LeakyTimer.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/LeakyThread/LeakyThread.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/LeakyMeter/LeakyMeter.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/LeakyListener/LeakyListener.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/Faulty/Faulty.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/LoudGreeter/LoudGreeter.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

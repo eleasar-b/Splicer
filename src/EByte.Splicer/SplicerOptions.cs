@@ -20,6 +20,15 @@ public sealed class SplicerOptions
     public ISet<Type> ExposedHostServices { get; } = new HashSet<Type>();
 
     /// <summary>
+    /// Gets or sets a value indicating whether Splicer disposes a plug-in's meters when it unloads the
+    /// plug-in, after <see cref="IPlugin.OnStopping"/> and the disposal of its container. A meter is the
+    /// plug-in's if the callback of one of its observable instruments is plug-in code and no callback is
+    /// code of the host or another plug-in. The runtime keeps every meter until it is disposed, so such a
+    /// meter, which libraries like EF Core never dispose, would keep the plug-in in memory. Defaults to true.
+    /// </summary>
+    public bool DisposePluginMeters { get; set; } = true;
+
+    /// <summary>
     /// Gets the names of all shared assemblies: the ones Splicer always shares, <see cref="SharedAssemblies"/>
     /// and the assemblies of <see cref="ExposedHostServices"/>.
     /// </summary>

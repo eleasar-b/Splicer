@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using EByte.Splicer.Loading;
 using EByte.Splicer.Services;
+using EByte.Splicer.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EByte.Splicer.Lifecycle;
@@ -8,7 +10,8 @@ namespace EByte.Splicer.Lifecycle;
 /// <summary>Starts a single plug-in in a new load context and stops it again.</summary>
 /// <param name="sharedAssemblies">Assembly names shared by host and plug-ins.</param>
 /// <param name="pluginServiceBuilder">Builds each plug-in's container.</param>
-internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, PluginServiceBuilder pluginServiceBuilder)
+/// <param name="disposePluginMeters">Whether to dispose the plug-in's meters on unload; see <see cref="SplicerOptions.DisposePluginMeters"/>.</param>
+internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, PluginServiceBuilder pluginServiceBuilder, bool disposePluginMeters)
 {
     /// <summary>Loads, configures and starts a plug-in.</summary>
     /// <param name="pluginDescriptor">The plug-in.</param>
@@ -50,13 +53,13 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
     }
 
     /// <summary>
-    /// Stops a plug-in, disposes its container and unloads its load context. Exceptions are
-    /// recorded in <paramref name="unloadResult"/>; the plug-in is unloaded anyway.
+    /// Stops a plug-in, disposes its container and meters and unloads its load context. Exceptions
+    /// are recorded in <paramref name="unloadResult"/>; the plug-in is unloaded anyway.
     /// </summary>
     /// <param name="loadedPlugin">The plug-in, already removed from the host's table.</param>
     /// <param name="unloadResult">Receives the load context and any errors.</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Stop(LoadedPlugin loadedPlugin, UnloadResult unloadResult)
+    public void Stop(LoadedPlugin loadedPlugin, UnloadResult unloadResult)
     {
         try
         {
@@ -70,6 +73,11 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
         if (DisposeServices(loadedPlugin.Services) is { } exception)
         {
             unloadResult.AddStopError(loadedPlugin.Key, exception);
+        }
+
+        if (disposePluginMeters)
+        {
+            DisposeMeters(loadedPlugin);
         }
 
         loadedPlugin.Context.Unload();
@@ -123,6 +131,32 @@ internal sealed class PluginLifecycle(IReadOnlySet<string> sharedAssemblies, Plu
             return ex is PluginException
                 ? PluginError.Describe(ex, e => e.Message)
                 : $"Plug-in '{pluginDescriptor.Key}' could not be loaded: {PluginError.Describe(ex, e => e.ToString())}";
+        }
+    }
+
+    /// <summary>
+    /// Disposes the meters whose instrument callbacks are plug-in code: the runtime's list of all
+    /// meters would keep the plug-in in memory. Logs a warning on failure; unloading goes on.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void DisposeMeters(LoadedPlugin loadedPlugin)
+    {
+        try
+        {
+            if (!PluginMeters.CanReadCallbacks)
+            {
+                Trace.TraceWarning($"Splicer: this .NET version hides the callbacks of observable instruments; the meters of '{loadedPlugin.Key}' are not disposed.");
+                return;
+            }
+
+            foreach (var meter in PluginMeters.FindOwnedBy(loadedPlugin.Context))
+            {
+                meter.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Splicer: disposing the meters of '{loadedPlugin.Key}' failed: {ex}");
         }
     }
 
