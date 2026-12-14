@@ -124,6 +124,32 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     /// <exception cref="ObjectDisposedException">The host has been disposed.</exception>
     public IReadOnlyList<PluginDescriptor> LoadAll(string rootDirectory)
     {
+        return LoadAll(rootDirectory, filter: null);
+    }
+
+    /// <summary>
+    /// Loads the plug-ins from the subfolders of <paramref name="rootDirectory"/> that
+    /// <paramref name="filter"/> accepts and that are not loaded yet, dependencies first. Hosts use it
+    /// to load in phases, for example plug-ins that declare an attribute of the host first
+    /// (<see cref="PluginDescriptor.AssemblyAttributes"/>), then the rest with a second call.
+    /// Otherwise it works like <see cref="LoadAll(string)"/>.
+    /// </summary>
+    /// <remarks>
+    /// The filter sees each readable folder's descriptor, without the plug-in being loaded, and is
+    /// called outside the host's lock. Folders it rejects are skipped without an error. Folders that
+    /// are already loaded are skipped whatever the filter says, so later calls over the same root load
+    /// only the rest. Folders that cannot be read cannot be filtered: they are skipped too and only
+    /// reported by a call without a filter. Dependencies on plug-ins loaded by earlier calls work; a
+    /// plug-in that depends on a rejected plug-in that is not loaded yet fails as a missing dependency.
+    /// A filter must therefore also accept the contract packages that accepted plug-ins need.
+    /// </remarks>
+    /// <param name="rootDirectory">The folder that contains one subfolder per plug-in.</param>
+    /// <param name="filter">Decides which plug-ins to load, or null to load all.</param>
+    /// <returns>The newly loaded plug-ins in load order.</returns>
+    /// <exception cref="PluginException">See <see cref="LoadAll(string)"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The host has been disposed.</exception>
+    public IReadOnlyList<PluginDescriptor> LoadAll(string rootDirectory, Func<PluginDescriptor, bool>? filter)
+    {
         var failed = new Dictionary<string, string>(PluginKeyFormat.Comparer); // by key, or by folder if unreadable
         var descriptors = new List<PluginDescriptor>();
         foreach (var dir in Directory.EnumerateDirectories(rootDirectory).Where(dir => Directory.EnumerateFiles(dir, "*.dll").Any()))
@@ -132,18 +158,24 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
             {
                 descriptors.Add(PluginDescriptor.Read(dir));
             }
-            catch (PluginException ex)
+            catch (PluginException ex) when (filter is null)
             {
                 failed[dir] = ex.Message;
             }
+            catch (PluginException)
+            {
+                // Cannot be filtered; reported by a call without a filter.
+            }
         }
 
+        List<PluginDescriptor> rejected = filter is null ? [] : descriptors.Where(d => !filter(d)).ToList();
+        descriptors.RemoveAll(rejected.Contains);
         lock (_gateLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             // By folder, not by key: a new release in a loaded folder may have changed its key
             descriptors.RemoveAll(d => _pluginTable.InLoadOrder.Any(p => PluginPaths.Comparer.Equals(p.Descriptor.Directory, d.Directory)));
-            return _pluginTransitions.LoadOrThrow(_dependencyResolver.Plan(_pluginTable.Descriptors(), descriptors, failed), unloadResult: null, failed);
+            return _pluginTransitions.LoadOrThrow(_dependencyResolver.Plan(_pluginTable.Descriptors(), descriptors, failed, rejected), unloadResult: null, failed);
         }
     }
 

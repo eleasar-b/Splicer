@@ -24,6 +24,9 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
     /// If given, a candidate with missing or incompatible dependencies is left out of the plan and its
     /// error is added here by key, instead of being thrown.
     /// </param>
+    /// <param name="rejected">
+    /// Plug-ins a filter left out; a candidate that needs one of them fails with a message that says so.
+    /// </param>
     /// <returns>The candidates in an order that loads dependencies first.</returns>
     /// <exception cref="PluginException">
     /// Duplicate or already loaded keys or ids, conflicting contracts, missing, incompatible or circular dependencies.
@@ -31,7 +34,8 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
     public IReadOnlyList<PlannedLoad> Plan(
         IEnumerable<PluginDescriptor> loaded,
         IReadOnlyList<PluginDescriptor> candidates,
-        IDictionary<string, string>? failures = null)
+        IDictionary<string, string>? failures = null,
+        IReadOnlyList<PluginDescriptor>? rejected = null)
     {
         var loadedList = loaded.ToList();
         CheckIdentities(loadedList, candidates);
@@ -48,7 +52,7 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
         {
             try
             {
-                dependencies[candidatePluginDescriptor.Key] = FindDependencies(candidatePluginDescriptor, exporters);
+                dependencies[candidatePluginDescriptor.Key] = FindDependencies(candidatePluginDescriptor, exporters, rejected ?? []);
             }
             catch (PluginException ex) when (failures is not null)
             {
@@ -112,7 +116,7 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
     /// provided contract versions are compatible. A referenced assembly that no plug-in exports must
     /// be resolvable by the host, otherwise loading would fail later.
     /// </summary>
-    private List<string> FindDependencies(PluginDescriptor pluginDescriptor, Dictionary<string, PluginDescriptor> exporters)
+    private List<string> FindDependencies(PluginDescriptor pluginDescriptor, Dictionary<string, PluginDescriptor> exporters, IReadOnlyList<PluginDescriptor> rejected)
     {
         var dependencies = new List<string>();
         foreach (var referenceAssemblyIdentity in pluginDescriptor.References)
@@ -129,6 +133,12 @@ internal sealed class DependencyResolver(IReadOnlySet<string> sharedAssemblies)
                 {
                     dependencies.Add(exporterPluginDescriptor.Key);
                 }
+            }
+            else if (rejected.FirstOrDefault(r => r.ExportsAssembly(referenceAssemblyIdentity.Name)) is { } rejectedPluginDescriptor)
+            {
+                throw new PluginException(
+                    $"Plug-in '{pluginDescriptor.Key}' references '{referenceAssemblyIdentity}' from '{rejectedPluginDescriptor.Key}', " +
+                    "which the filter of this LoadAll call rejected and which is not loaded yet. Accept it in the filter or load it first.");
             }
             else if (!TryGetHostVersion(referenceAssemblyIdentity.Name, out var hostVersion))
             {

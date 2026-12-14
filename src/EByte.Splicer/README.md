@@ -16,7 +16,7 @@ bool gone = unloadResult.WaitForCollection(); // true once the assemblies are ou
 ```
 
 Features: dependency injection with one container per plug-in, contract version checks,
-extension points (`IExtensions<T>`), leak diagnostics (`unloadResult.DiagnoseLeaks()`) and hot reload
+extension points (`IExtensions<T>`), load phases (`LoadAll(root, filter)`), leak diagnostics (`unloadResult.DiagnoseLeaks()`) and hot reload
 (`PluginWatcher`).
 
 Build plug-ins with the project SDK `EByte.Splicer.Sdk`. Documentation:

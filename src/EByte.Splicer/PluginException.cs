@@ -34,7 +34,7 @@ public sealed class PluginException : Exception
     }
 
     /// <summary>
-    /// Gets the plug-ins that were loaded anyway when <see cref="PluginHost.LoadAll"/> or
+    /// Gets the plug-ins that were loaded anyway when <see cref="PluginHost.LoadAll(string)"/> or
     /// <see cref="PluginHost.Reload"/> failed for some plug-ins. Only the failed plug-ins and the
     /// plug-ins that depend on them were skipped.
     /// </summary>
