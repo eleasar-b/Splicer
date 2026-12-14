@@ -104,8 +104,8 @@ move to `docs/`.
 
 ## Maintenance
 
-- **Length:** aim for 150 to 300 lines, of which a complete quick start may take a third. When a section grows past a screen, move the details to
-  `docs/` and keep a summary with a link.
+- **Length:** aim for 150 to 300 lines, of which a complete quick start may take a third. When a
+  section grows past a screen, move the details to `docs/` and keep a summary with a link.
 - **Release checklist:** update version numbers, check that the quick start still runs, check that
   all links resolve.
 - **Anchors are API.** Other documents link to README headings (`README.md#quick-start`). When you
