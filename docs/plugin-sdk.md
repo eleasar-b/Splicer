@@ -13,7 +13,7 @@ from a normal class library still applies.
 ```
 
 Every plug-in identifies itself with `[assembly: SplicerPlugin("<GUID>", "<Key>")]` in its code; see
-the [README](../README.md#concept) for what the id and the key mean.
+[Plug-in identity](concepts.md#plug-in-identity) for what the id and the key mean.
 
 To set the version once for a whole solution, leave it out of the project files and put it in
 `global.json`:
