@@ -97,7 +97,7 @@ public sealed class IdentityTests
     }
 
     /// <summary>
-    /// A loaded folder is skipped by <see cref="PluginHost.LoadAll"/> even after a new release in it
+    /// A loaded folder is skipped by <see cref="PluginHost.LoadAll(string)"/> even after a new release in it
     /// changed its key; new folders are loaded.
     /// </summary>
     [Fact]

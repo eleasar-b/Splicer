@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- `PluginHost.LoadAll(rootDirectory, filter)` loads only the plug-ins the filter accepts, so a host
+  can load in phases (for example its infrastructure plug-ins first, then the rest). The filter sees
+  each folder's `PluginDescriptor` without the plug-in being loaded. Rejected folders are skipped
+  without an error; folders that are already loaded are skipped as before; folders that cannot be
+  read are only reported by a call without a filter. A plug-in that depends on a rejected plug-in
+  that is not loaded yet fails as a missing dependency whose message names the filter.
+
 ## 0.5.0
 
 ### New

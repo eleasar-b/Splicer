@@ -105,6 +105,20 @@ A contract assembly sets `<SplicerProjectKind>Contract</SplicerProjectKind>`. Al
   pluginHost.LoadAll("plugins");
   var commands = pluginHost.GetServices<ICommand>();
   ```
+- **Load phases:** `pluginHost.LoadAll(root, filter)` loads only the plug-ins the filter accepts, so a
+  host can load its infrastructure plug-ins first, do its own work, and then load the rest. The filter
+  sees each folder's `PluginDescriptor` before anything is loaded, including the plug-in's assembly
+  attributes, so a host can read its own marker attribute and decide which plug-ins it trusts to go
+  first. Rejected folders are skipped without an error, already loaded folders are always skipped,
+  and folders that cannot be read are only reported by a call without a filter. A plug-in that
+  depends on a rejected plug-in that is not loaded yet fails as a missing dependency, so the filter
+  must also accept the contract packages the accepted plug-ins need.
+  ```csharp
+  pluginHost.LoadAll("plugins", d => d.AssemblyAttributes.Any(a => a.TypeName == "MyApp.InfrastructureAttribute")
+                                     && trustedIds.Contains(d.Id));
+  LoadSettings();               // the host's own step between the phases
+  pluginHost.LoadAll("plugins"); // everything else
+  ```
 - **Lifecycle:** `IPlugin.ConfigureServices` → `OnStarted` → … → `OnStopping` → container disposed
   → load context unloaded. The host raises `PluginLoaded`, `PluginUnloading` and `PluginUnloaded`.
 - **Cascading unload:** `pluginHost.Unload("Greeter")` first stops and unloads every plug-in that depends
