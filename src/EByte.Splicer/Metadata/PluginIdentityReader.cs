@@ -42,8 +42,30 @@ internal static class PluginIdentityReader
             Key = pluginAttributeData.Key,
             DisplayName = string.IsNullOrWhiteSpace(pluginAttributeData.DisplayName) ? pluginAttributeData.Key : pluginAttributeData.DisplayName,
             Version = pluginAttributeData.Version ?? WithoutBuildMetadata(mainAssemblyFacts.InformationalVersion) ?? mainAssemblyFacts.Identity.Version.ToString(),
+            Description = TextOrNull(pluginAttributeData.Description) ?? TextOrNull(FirstArgument(mainAssemblyFacts, "System.Reflection.AssemblyDescriptionAttribute")),
+            Authors = TextOrNull(pluginAttributeData.Authors) ?? CompanyAsAuthors(mainAssemblyFacts),
             AssemblyAttributes = mainAssemblyFacts.Attributes,
         };
+    }
+
+    /// <summary>
+    /// The main assembly's company, unless it is the assembly name: the .NET SDK sets <c>Company</c> to
+    /// <c>Authors</c>, which defaults to the assembly name when the project sets neither.
+    /// </summary>
+    private static string? CompanyAsAuthors(AssemblyFacts mainAssemblyFacts)
+    {
+        var company = TextOrNull(FirstArgument(mainAssemblyFacts, "System.Reflection.AssemblyCompanyAttribute"));
+        return string.Equals(company, mainAssemblyFacts.Name, StringComparison.Ordinal) ? null : company;
+    }
+
+    private static string? FirstArgument(AssemblyFacts assemblyFacts, string attributeTypeName)
+    {
+        return assemblyFacts.Attributes.FirstOrDefault(a => a.TypeName == attributeTypeName)?.Arguments is [string text, ..] ? text : null;
+    }
+
+    private static string? TextOrNull(string? text)
+    {
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
 
     /// <summary>Drops the build metadata (<c>+&lt;commit&gt;</c>) that the SDK appends to the informational version.</summary>

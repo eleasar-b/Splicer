@@ -23,7 +23,9 @@ process, and if something still holds on to them, Splicer tells you what and whe
   `Microsoft.Extensions.DependencyInjection` container, with the host services you choose to share.
 - **Hot reload.** Replace a DLL and `PluginWatcher` reloads the plug-in and its dependents. A broken
   build leaves the running version in place.
-- **No manifest files.** Splicer reads everything from assembly metadata, without loading the code.
+- **No manifest files.** Splicer reads everything from assembly metadata, without loading the code,
+  so a host can list installed plug-ins with name, version, authors and description before it loads
+  any of them.
 - **ASP.NET Core.** Plug-ins add controllers and web frontends to a running application, and take
   them away again when they are unloaded.
 
@@ -50,7 +52,7 @@ public interface IGreeter
 **2. The plug-in**, a class library that uses the `EByte.Splicer.Sdk` project SDK:
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.6.0">
+<Project Sdk="EByte.Splicer.Sdk/0.7.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <!-- Copy the plug-in into the host's plug-in folder after each build -->
@@ -196,6 +198,23 @@ pluginWatcher.ReloadFailed += (_, e) => Console.WriteLine($"{e.Directory}: {e.Er
 
 A replaced DLL reloads its plug-in and its dependents, a new folder is loaded, a removed folder is
 unloaded. `pluginHost.Reload("Greeter")` does the same on demand. [More](docs/concepts.md#hot-reload)
+
+### Managing plug-ins
+
+An admin page can show every installed plug-in, loaded or not, and ask before unloading one that
+others depend on. [More](docs/concepts.md#inspecting-plug-in-folders)
+
+```csharp
+foreach (var pluginInspection in PluginHost.InspectAll("plugins")) // loads nothing
+{
+    var pluginDescriptor = pluginInspection.Descriptor;
+    Console.WriteLine(pluginDescriptor is null
+        ? $"{pluginInspection.Directory}: {pluginInspection.Error}"
+        : $"{pluginDescriptor.DisplayName} {pluginDescriptor.Version} by {pluginDescriptor.Authors}, loaded: {pluginHost.IsLoaded(pluginDescriptor.Key)}");
+}
+
+var dependents = pluginHost.GetDependents("Greeter"); // ["Shouter"]: unloaded together with Greeter
+```
 
 ### ASP.NET Core
 

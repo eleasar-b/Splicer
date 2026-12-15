@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shown to users through PluginDescriptor.Description and PluginDescriptor.Authors -->
+  <PropertyGroup>
+    <Description>Greets people by name.</Description>
+    <Authors>Jane Doe, John Doe</Authors>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Greeter.Contracts/Greeter.Contracts.csproj" />
   </ItemGroup>

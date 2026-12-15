@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0
+
+### New
+
+- `PluginDescriptor.Description` and `PluginDescriptor.Authors`, read without loading the plug-in
+  like `DisplayName` and `Version`. They come from the new optional properties
+  `SplicerPluginAttribute.Description` and `SplicerPluginAttribute.Authors` (several authors
+  separated by commas, as in NuGet), else from the main assembly's `AssemblyDescriptionAttribute`
+  and `AssemblyCompanyAttribute`, so `<Description>` and `<Authors>` (or `<Company>`) in the project
+  file are enough. A company equal to the assembly name, which the .NET SDK sets when the project
+  sets neither, is ignored. Both are null for contract packages.
+- `PluginHost.Inspect(pluginDirectory)` returns a folder's `PluginDescriptor` without loading any
+  assembly, and throws `PluginException` if the folder cannot be read.
+- `PluginHost.InspectAll(rootDirectory)` inspects every folder that `LoadAll` would look at and
+  returns a `PluginInspection` per folder with the folder, the descriptor or the error message.
+  Hosts use it to list installed plug-ins, loaded or not, and broken folders.
+- `PluginHost.GetDependents(pluginKey)` returns the keys of the loaded plug-ins that `Unload` and
+  `Reload` would unload with the plug-in, directly and indirectly, in unload order and without the
+  plug-in itself, so a host can ask for confirmation. It throws `PluginException` if the plug-in is
+  not loaded.
+
 ## 0.6.0
 
 ### New

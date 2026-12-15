@@ -29,8 +29,21 @@ Every plug-in identifies itself with an assembly attribute:
 - Keys are dot-separated segments of ASCII letters and digits, each starting with a letter (at most
   64 characters), compared case-insensitively.
 - Loading a plug-in whose id or key is already in use fails.
-- `DisplayName` and `Version` (default: the assembly's informational version) are optional; all of
-  it is on `PluginDescriptor`.
+- `DisplayName`, `Version`, `Description` and `Authors` are optional; all of it is on
+  `PluginDescriptor`. Without them the descriptor falls back to the key for the display name and to
+  the main assembly's attributes for the rest, which the project file sets:
+
+  | Descriptor | Attribute property | Fallback (project file property) |
+  |---|---|---|
+  | `DisplayName` | `DisplayName` | the key |
+  | `Version` | `Version` | informational version (`<Version>`), else assembly version |
+  | `Description` | `Description` | `AssemblyDescriptionAttribute` (`<Description>`) |
+  | `Authors` | `Authors` (comma-separated, as in NuGet) | `AssemblyCompanyAttribute` (`<Authors>` or `<Company>`) |
+
+  So a project file with `<Description>` and `<Authors>` needs no code for them. The .NET SDK sets
+  `Company` from `Authors`, and to the assembly name when neither is set; a company equal to the
+  assembly name is therefore not taken as an author. If the author really has that name, use the
+  attribute's `Authors` property. A contract package has no description and no authors.
 
 Web plug-ins describe their frontend with a separate attribute of the ASP.NET Core integration
 (`[assembly: SplicerWebPlugin]`, see [aspnetcore.md](aspnetcore.md)); the core knows nothing about
@@ -108,6 +121,20 @@ pluginHost.LoadAll("plugins", d => d.AssemblyAttributes.Any(a => a.TypeName == "
 LoadSettings();                // the host's own step between the phases
 pluginHost.LoadAll("plugins"); // everything else
 ```
+
+## Inspecting plug-in folders
+
+`PluginHost.Inspect(folder)` returns a folder's `PluginDescriptor` without loading any assembly,
+and throws `PluginException` for a folder it cannot read. `PluginHost.InspectAll(root)` does it for
+every folder that `LoadAll` would look at (subfolders with DLLs) and returns a `PluginInspection`
+per folder with either the descriptor or the error message, so broken folders show up too. Whether
+a plug-in is loaded is up to `pluginHost.IsLoaded(key)` or `pluginHost.Plugins`.
+
+`pluginHost.GetDependents(key)` lists the plug-ins that `Unload(key)` and `Reload(key)` would take
+with them, directly and indirectly, in unload order and without the plug-in itself, so a host can
+ask for confirmation first. It throws `PluginException` if the plug-in is not loaded.
+`LoadAll(root, filter)` loads an unloaded plug-in again together with its dependents, since it
+skips folders that are already loaded.
 
 ## Lifecycle
 
