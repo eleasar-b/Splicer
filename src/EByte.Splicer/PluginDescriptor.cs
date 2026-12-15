@@ -49,6 +49,22 @@ public sealed record PluginDescriptor
     public string? Version { get; internal init; }
 
     /// <summary>
+    /// Gets a short description of the plug-in for users: <see cref="SplicerPluginAttribute.Description"/>,
+    /// else the main assembly's <see cref="System.Reflection.AssemblyDescriptionAttribute"/>
+    /// (<c>&lt;Description&gt;</c> in the project file). Null if neither is set, and for a contract package.
+    /// </summary>
+    public string? Description { get; internal init; }
+
+    /// <summary>
+    /// Gets the plug-in's authors, several separated by commas as in NuGet:
+    /// <see cref="SplicerPluginAttribute.Authors"/>, else the main assembly's
+    /// <see cref="System.Reflection.AssemblyCompanyAttribute"/> (<c>&lt;Authors&gt;</c> or <c>&lt;Company&gt;</c>
+    /// in the project file). A company equal to the assembly name is ignored: that is the .NET SDK's
+    /// default when neither property is set. Null if nothing is set, and for a contract package.
+    /// </summary>
+    public string? Authors { get; internal init; }
+
+    /// <summary>
     /// Gets the attributes of the main assembly, read from its metadata, for host integrations that
     /// read their own attributes. Empty for a contract package.
     /// </summary>

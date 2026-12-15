@@ -5,7 +5,7 @@ for Splicer plug-ins and contract assemblies. It wraps `Microsoft.NET.Sdk`, so e
 from a normal class library still applies.
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.6.0">
+<Project Sdk="EByte.Splicer.Sdk/0.7.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
@@ -15,11 +15,23 @@ from a normal class library still applies.
 Every plug-in identifies itself with `[assembly: SplicerPlugin("<GUID>", "<Key>")]` in its code; see
 [Plug-in identity](concepts.md#plug-in-identity) for what the id and the key mean.
 
+The project file's `<Version>`, `<Description>` and `<Authors>` become the plug-in's version,
+description and authors (`PluginDescriptor.Version`, `.Description` and `.Authors`), unless the
+attribute sets them; see [Plug-in identity](concepts.md#plug-in-identity):
+
+```xml
+<PropertyGroup>
+  <Version>1.2.0</Version>
+  <Description>Stores files in PostgreSQL.</Description>
+  <Authors>Jane Doe, John Doe</Authors>
+</PropertyGroup>
+```
+
 To set the version once for a whole solution, leave it out of the project files and put it in
 `global.json`:
 
 ```json
-{ "msbuild-sdks": { "EByte.Splicer.Sdk": "0.6.0" } }
+{ "msbuild-sdks": { "EByte.Splicer.Sdk": "0.7.0" } }
 ```
 
 ## What it does
@@ -107,7 +119,7 @@ directly, and checks the project kind):
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EByte.Splicer.Abstractions" Version="0.6.0" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="EByte.Splicer.Abstractions" Version="0.7.0" ExcludeAssets="runtime" PrivateAssets="all" />
     <ProjectReference Include="../MyApp.Contracts/MyApp.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>
   <!-- A target, not Content items: MSBuild copies Content items into every project that references

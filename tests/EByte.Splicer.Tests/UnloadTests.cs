@@ -80,4 +80,37 @@ public sealed class UnloadTests
             HostEvents.ClearTick();
         }
     }
+
+    /// <summary>
+    /// GetDependents lists what unloading a plug-in takes with it, directly and indirectly, in unload
+    /// order, without the plug-in itself.
+    /// </summary>
+    [Fact]
+    public void GetDependents_lists_direct_and_indirect_dependents_in_unload_order()
+    {
+        using var pluginSandbox = new PluginSandbox("Formatting", "Greeter", "Shouter", "UpperCase");
+        // UpperCase.dll references Formatting.Contracts. Moved into Greeter's folder as an unused extra
+        // assembly, it makes Greeter depend on Formatting: the chain Formatting <- Greeter <- Shouter.
+        File.Move(Path.Combine(pluginSandbox["UpperCase"], "UpperCase.dll"), Path.Combine(pluginSandbox["Greeter"], "UpperCase.dll"));
+        Directory.Delete(pluginSandbox["UpperCase"], recursive: true);
+        using var pluginHost = TestHost.Create();
+        pluginHost.LoadAll(pluginSandbox.Root);
+
+        Assert.Equal(["Shouter", "Greeter"], pluginHost.GetDependents("Formatting"));
+        Assert.Equal(["Shouter"], pluginHost.GetDependents("greeter"));
+        Assert.Empty(pluginHost.GetDependents("Shouter"));
+
+        var unloadResult = pluginHost.Unload("Formatting");
+        Assert.Equal(["Shouter", "Greeter", "Formatting"], unloadResult.UnloadedPlugins);
+        Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout), "Still in memory: " + string.Join(", ", unloadResult.StillAlive));
+    }
+
+    /// <summary>GetDependents of a plug-in that is not loaded throws, like Unload.</summary>
+    [Fact]
+    public void GetDependents_of_a_plugin_that_is_not_loaded_throws()
+    {
+        using var pluginHost = TestHost.Create();
+
+        Assert.Throws<PluginException>(() => pluginHost.GetDependents("Greeter"));
+    }
 }

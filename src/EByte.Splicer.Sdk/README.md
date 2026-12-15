@@ -15,7 +15,7 @@ An MSBuild project SDK for [Splicer](https://github.com/eleasar-b/splicer) plug-
   `npm run build` before each build.
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.6.0">
+<Project Sdk="EByte.Splicer.Sdk/0.7.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <SplicerDeployDirectory>../MyApp/bin/plugins</SplicerDeployDirectory>

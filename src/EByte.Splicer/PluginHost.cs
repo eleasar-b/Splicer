@@ -90,6 +90,47 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     }
 
     /// <summary>
+    /// Reads what Splicer knows about a plug-in folder, without loading any of its assemblies: the
+    /// metadata is read straight from the files. Works whether the plug-in is loaded or not; use
+    /// <see cref="IsLoaded"/> to find out.
+    /// </summary>
+    /// <param name="pluginDirectory">The plug-in's folder.</param>
+    /// <returns>The descriptor.</returns>
+    /// <exception cref="PluginException">The folder does not exist or contains neither a valid plug-in nor contracts.</exception>
+    public static PluginDescriptor Inspect(string pluginDirectory)
+    {
+        return PluginDescriptor.Read(pluginDirectory);
+    }
+
+    /// <summary>
+    /// Reads every plug-in folder below <paramref name="rootDirectory"/> without loading any
+    /// assembly, for example to list installed plug-ins whether they are loaded or not. The folders are
+    /// the ones <see cref="LoadAll(string)"/> would load: subfolders with DLLs.
+    /// </summary>
+    /// <param name="rootDirectory">The folder that contains one subfolder per plug-in.</param>
+    /// <returns>One entry per plug-in folder, with its descriptor or the reason it cannot be read.</returns>
+    /// <exception cref="IOException">The root folder cannot be listed.</exception>
+    /// <exception cref="UnauthorizedAccessException">The root folder cannot be listed.</exception>
+    public static IReadOnlyList<PluginInspection> InspectAll(string rootDirectory)
+    {
+        var inspections = new List<PluginInspection>();
+        foreach (var dir in PluginPaths.PluginFolders(rootDirectory))
+        {
+            try
+            {
+                var pluginDescriptor = PluginDescriptor.Read(dir);
+                inspections.Add(new PluginInspection(pluginDescriptor.Directory, pluginDescriptor, error: null));
+            }
+            catch (PluginException ex)
+            {
+                inspections.Add(new PluginInspection(PluginPaths.Normalize(dir), descriptor: null, ex.Message));
+            }
+        }
+
+        return inspections;
+    }
+
+    /// <summary>
     /// Loads and starts the plug-in in the given folder. Plug-ins whose contracts it references
     /// must already be loaded.
     /// </summary>
@@ -152,7 +193,7 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
     {
         var failed = new Dictionary<string, string>(PluginKeyFormat.Comparer); // by key, or by folder if unreadable
         var descriptors = new List<PluginDescriptor>();
-        foreach (var dir in Directory.EnumerateDirectories(rootDirectory).Where(dir => Directory.EnumerateFiles(dir, "*.dll").Any()))
+        foreach (var dir in PluginPaths.PluginFolders(rootDirectory))
         {
             try
             {
@@ -194,6 +235,25 @@ public sealed class PluginHost : IDisposable, IPluginHostEvents
         lock (_gateLock)
         {
             return _pluginTransitions.Unload(_pluginTable.UnloadOrder(_pluginTable.Require(pluginKey).Key), _leakDetector);
+        }
+    }
+
+    /// <summary>
+    /// Gets the plug-ins that <see cref="Unload"/> and <see cref="Reload"/> of
+    /// <paramref name="pluginKey"/> would unload with it: all loaded plug-ins that depend on it, directly
+    /// or indirectly, in unload order (dependents of dependents first), without the plug-in itself.
+    /// Hosts use it to ask for confirmation before unloading.
+    /// </summary>
+    /// <param name="pluginKey">The plug-in key.</param>
+    /// <returns>The keys of the dependents in unload order; empty if nothing depends on the plug-in.</returns>
+    /// <exception cref="PluginException">The plug-in is not loaded.</exception>
+    public IReadOnlyList<string> GetDependents(string pluginKey)
+    {
+        lock (_gateLock)
+        {
+            var order = _pluginTable.UnloadOrder(_pluginTable.Require(pluginKey).Key);
+            order.RemoveAt(order.Count - 1); // the plug-in itself comes last
+            return order;
         }
     }
 

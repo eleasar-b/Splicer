@@ -204,6 +204,8 @@ internal static class AssemblyInspector
         {
             DisplayName = Named(nameof(PluginAttributeData.DisplayName)),
             Version = Named(nameof(PluginAttributeData.Version)),
+            Description = Named(nameof(PluginAttributeData.Description)),
+            Authors = Named(nameof(PluginAttributeData.Authors)),
         };
     }
 

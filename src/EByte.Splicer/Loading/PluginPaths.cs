@@ -33,4 +33,15 @@ internal static class PluginPaths
     {
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
     }
+
+    /// <summary>
+    /// Lists the plug-in folders below a root folder: its subfolders that contain DLLs. The order is
+    /// the file system's.
+    /// </summary>
+    /// <param name="rootDirectory">The folder that contains one subfolder per plug-in.</param>
+    /// <returns>The plug-in folders.</returns>
+    public static IEnumerable<string> PluginFolders(string rootDirectory)
+    {
+        return Directory.EnumerateDirectories(rootDirectory).Where(dir => Directory.EnumerateFiles(dir, "*.dll").Any());
+    }
 }
