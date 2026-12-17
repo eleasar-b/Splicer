@@ -1,3 +1,5 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using EByte.Splicer.Metadata;
 using EByte.Splicer.Samples.HostContracts;
 
@@ -36,7 +38,7 @@ public sealed class ServiceTypeTests
     [Fact]
     public void Scan_tells_required_optional_and_many_apart()
     {
-        var (interfaces, dependencies) = ServiceTypeScanner.Read(typeof(ServiceTypeTests).Assembly.Location);
+        var (interfaces, dependencies) = Scan();
 
         Assert.Contains(Identity<IPipeline>(), interfaces);
         // By full name: framework types are referenced through reference assemblies, not where they live
@@ -48,6 +50,25 @@ public sealed class ServiceTypeTests
         Assert.Equal(ServiceDependencyKind.Optional, kinds[typeof(HttpClient).FullName!]);
         Assert.Equal(ServiceDependencyKind.Optional, kinds[typeof(Uri).FullName!]);
         Assert.DoesNotContain(dependencies, d => d.Type.AssemblyName == "EByte.Splicer.Tests");
+    }
+
+    /// <summary>Only public constructors count, a service one of them leaves out is optional, and nested classes are read.</summary>
+    [Fact]
+    public void Scan_reads_only_public_constructors_and_nested_classes()
+    {
+        var kinds = Scan().Dependencies.ToDictionary(d => d.Type.FullName, d => d.Kind);
+
+        // Required in one public constructor, left out by the other
+        Assert.Equal(ServiceDependencyKind.Optional, kinds[typeof(MemoryStream).FullName!]);
+        Assert.False(kinds.ContainsKey(typeof(Version).FullName!));
+        Assert.Equal(ServiceDependencyKind.Optional, kinds[typeof(System.Text.RegularExpressions.Regex).FullName!]);
+    }
+
+    private static (IReadOnlyList<TypeIdentity> Interfaces, IReadOnlyList<ServiceDependency> Dependencies) Scan()
+    {
+        using var fileStream = File.OpenRead(typeof(ServiceTypeTests).Assembly.Location);
+        using var peReader = new PEReader(fileStream);
+        return ServiceTypeScanner.Scan(peReader.GetMetadataReader());
     }
 
     private static TypeIdentity Identity<T>()

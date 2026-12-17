@@ -80,12 +80,16 @@ internal static class AssemblyInspector
             .ToList();
 
         var (hasEntry, pluginBases, externalBases) = ScanTypes(metadataReader);
+        // Only a plug-in's main assembly carries [SplicerPlugin]; its dependencies need no service scan.
+        var (implementedInterfaces, serviceDependencies) = pluginAttributeData is null ? ([], []) : ServiceTypeScanner.Scan(metadataReader);
         return new AssemblyFacts(new AssemblyIdentity(metadataReader.GetString(assemblyDefinition.Name), assemblyDefinition.Version), path, isContract, pluginAttributeData, hasEntry, references)
         {
             InformationalVersion = informationalVersion,
             Attributes = attributes,
             PluginBaseTypes = pluginBases,
             ExternalBases = externalBases,
+            ImplementedInterfaces = implementedInterfaces,
+            ServiceDependencies = serviceDependencies,
             ContractTypes = isContract ? ContractTypeReader.Read(metadataReader, metadataReader.GetString(assemblyDefinition.Name)) : [],
         };
     }

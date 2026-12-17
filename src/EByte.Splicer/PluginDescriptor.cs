@@ -97,9 +97,10 @@ public sealed record PluginDescriptor
     public IReadOnlyList<TypeIdentity> ImplementedInterfaces { get; internal init; } = [];
 
     /// <summary>
-    /// Gets the services that the constructors of the main assembly's non-abstract classes take, read
-    /// without loading it: parameters whose type is a class or interface from another assembly, or an
-    /// <see cref="IEnumerable{T}"/> of one. Hosts use it to see which services a plug-in needs before
+    /// Gets the services that the public constructors of the main assembly's non-abstract classes take,
+    /// read without loading it: parameters whose type is a class or interface from another assembly, or an
+    /// <see cref="IEnumerable{T}"/> of one. A service that another public constructor of the same class
+    /// leaves out is optional; across classes the strictest use wins. Hosts use it to see which services a plug-in needs before
     /// loading it. Services fetched in other ways, such as from an <see cref="IServiceProvider"/>, are not
     /// seen. Empty for a contract package.
     /// </summary>
@@ -158,13 +159,10 @@ public sealed record PluginDescriptor
             ? ContractPackageIdentity(dir, folderName)
             : PluginIdentityReader.Read(mainAssemblyFacts);
 
-        var (implementedInterfaces, serviceDependencies) = mainAssemblyFacts is null
-            ? ([], [])
-            : ServiceTypeScanner.Read(mainAssemblyFacts.Path);
         return pluginDescriptor with
         {
-            ImplementedInterfaces = implementedInterfaces,
-            ServiceDependencies = serviceDependencies,
+            ImplementedInterfaces = mainAssemblyFacts?.ImplementedInterfaces ?? [],
+            ServiceDependencies = mainAssemblyFacts?.ServiceDependencies ?? [],
             ContractTypes = contracts.SelectMany(a => a.ContractTypes).ToList(),
             Directory = dir,
             AssemblyPath = mainAssemblyFacts?.Path,

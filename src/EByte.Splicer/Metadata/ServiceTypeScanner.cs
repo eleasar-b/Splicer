@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 
 namespace EByte.Splicer.Metadata;
 
@@ -16,28 +15,9 @@ internal static class ServiceTypeScanner
     private const byte Annotated = 2;
 
     /// <summary>Scans the non-abstract classes of an assembly.</summary>
-    /// <param name="path">Path of the assembly.</param>
+    /// <param name="metadataReader">The assembly's metadata.</param>
     /// <returns>The implemented interfaces and the constructor dependencies.</returns>
-    /// <exception cref="PluginException">The file cannot be read.</exception>
-    public static (IReadOnlyList<TypeIdentity> Interfaces, IReadOnlyList<ServiceDependency> Dependencies) Read(string path)
-    {
-        try
-        {
-            using var fileStream = File.OpenRead(path);
-            using var peReader = new PEReader(fileStream);
-            return Scan(peReader.GetMetadataReader());
-        }
-        catch (BadImageFormatException ex)
-        {
-            throw new PluginException($"'{path}' is not a valid DLL: {ex.Message}", ex);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new PluginException($"'{path}' cannot be read: {ex.Message}", ex);
-        }
-    }
-
-    private static (IReadOnlyList<TypeIdentity>, IReadOnlyList<ServiceDependency>) Scan(MetadataReader metadataReader)
+    public static (IReadOnlyList<TypeIdentity> Interfaces, IReadOnlyList<ServiceDependency> Dependencies) Scan(MetadataReader metadataReader)
     {
         var interfaces = new List<TypeIdentity>();
         var dependencies = new Dictionary<TypeIdentity, ServiceDependencyKind>();
@@ -57,13 +37,10 @@ internal static class ServiceTypeScanner
                 }
             }
 
-            foreach (var methodDefinitionHandle in typeDefinition.GetMethods())
+            // Across classes the strictest use wins: Required before Optional before Many.
+            foreach (var (typeIdentity, kind) in ClassDependencies(metadataReader, typeDefinition))
             {
-                var methodDefinition = metadataReader.GetMethodDefinition(methodDefinitionHandle);
-                if ((methodDefinition.Attributes & MethodAttributes.Static) == 0 && metadataReader.StringComparer.Equals(methodDefinition.Name, ".ctor"))
-                {
-                    AddConstructorDependencies(metadataReader, typeDefinition, methodDefinition, dependencies);
-                }
+                dependencies[typeIdentity] = dependencies.TryGetValue(typeIdentity, out var known) && known < kind ? known : kind;
             }
         }
 
@@ -96,12 +73,35 @@ internal static class ServiceTypeScanner
         }
     }
 
-    private static void AddConstructorDependencies(
+    /// <summary>
+    /// The services the public constructors of one class take. Dependency injection may pick any of them,
+    /// so a service is required only if every public constructor requires it; one that a constructor leaves
+    /// out counts as optional.
+    /// </summary>
+    private static Dictionary<TypeIdentity, ServiceDependencyKind> ClassDependencies(MetadataReader metadataReader, TypeDefinition typeDefinition)
+    {
+        var constructors = typeDefinition.GetMethods()
+            .Select(metadataReader.GetMethodDefinition)
+            .Where(m => (m.Attributes & (MethodAttributes.Static | MethodAttributes.MemberAccessMask)) == MethodAttributes.Public
+                        && metadataReader.StringComparer.Equals(m.Name, ".ctor"))
+            .Select(m => ConstructorDependencies(metadataReader, typeDefinition, m))
+            .ToList();
+        var classDependencies = new Dictionary<TypeIdentity, ServiceDependencyKind>();
+        foreach (var typeIdentity in constructors.SelectMany(c => c.Keys).Distinct())
+        {
+            // The least strict use wins within a class; missing from a constructor means optional.
+            classDependencies[typeIdentity] = constructors.Max(c => c.TryGetValue(typeIdentity, out var kind) ? kind : ServiceDependencyKind.Optional);
+        }
+
+        return classDependencies;
+    }
+
+    private static Dictionary<TypeIdentity, ServiceDependencyKind> ConstructorDependencies(
         MetadataReader metadataReader,
         TypeDefinition typeDefinition,
-        MethodDefinition methodDefinition,
-        Dictionary<TypeIdentity, ServiceDependencyKind> dependencies)
+        MethodDefinition methodDefinition)
     {
+        var dependencies = new Dictionary<TypeIdentity, ServiceDependencyKind>();
         var signature = methodDefinition.DecodeSignature(ParameterShapeProvider.Instance, null);
         var parameters = methodDefinition.GetParameters()
             .Select(metadataReader.GetParameter)
@@ -121,10 +121,10 @@ internal static class ServiceTypeScanner
             var kind = parameterShape.IsEnumerable ? ServiceDependencyKind.Many
                 : (hasParameter && (parameter.Attributes & ParameterAttributes.HasDefault) != 0) || nullableFlag == Annotated ? ServiceDependencyKind.Optional
                 : ServiceDependencyKind.Required;
-
-            // The strictest use wins: Required before Optional before Many
             dependencies[parameterShape.Type] = dependencies.TryGetValue(parameterShape.Type, out var known) && known < kind ? known : kind;
         }
+
+        return dependencies;
     }
 
     /// <summary>The nullable context of a type, inherited from the types it is nested in.</summary>

@@ -135,8 +135,8 @@ a plug-in is loaded is up to `pluginHost.IsLoaded(key)` or `pluginHost.Plugins`.
 
 The descriptor also tells which services a plug-in provides and needs, read from metadata as well:
 `ImplementedInterfaces` are the interfaces from other assemblies its classes implement,
-`ServiceDependencies` the services its constructors take (`Required`, `Optional` for nullable or
-defaulted parameters, `Many` for `IEnumerable<T>`), and `ContractTypes` the public interfaces of its
+`ServiceDependencies` the services its public constructors take (`Required`, `Optional` for nullable or
+defaulted parameters or ones another constructor leaves out, `Many` for `IEnumerable<T>`), and `ContractTypes` the public interfaces of its
 contract assemblies with their attributes. A host can mark service interfaces with its own attribute
 and check before loading that every required service has a provider:
 

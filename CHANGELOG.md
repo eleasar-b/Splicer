@@ -6,10 +6,10 @@
 
 - `PluginDescriptor.ImplementedInterfaces` lists the interfaces from other assemblies that the main
   assembly's non-abstract classes implement, also through base classes in the main assembly.
-- `PluginDescriptor.ServiceDependencies` lists the services the main assembly's constructors take, each
-  with a `ServiceDependencyKind`: `Required` for a plain parameter, `Optional` for a nullable one or one
-  with a default value, `Many` for an `IEnumerable<T>`. If several constructors take the same service,
-  the strictest use wins.
+- `PluginDescriptor.ServiceDependencies` lists the services the main assembly's public constructors
+  take, each with a `ServiceDependencyKind`: `Required` for a plain parameter, `Optional` for a nullable
+  one or one with a default value, `Many` for an `IEnumerable<T>`. A service that another public
+  constructor of the same class leaves out is `Optional`; across classes the strictest use wins.
 - `PluginDescriptor.ContractTypes` lists the public interfaces of the folder's contract assemblies with
   their attributes as `ContractTypeData`.
 - All three are read from metadata without loading the plug-in, so a host can tell which services a
