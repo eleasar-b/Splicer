@@ -17,6 +17,7 @@ internal sealed class PluginServiceBuilder
     private readonly IReadOnlyList<ServiceDescriptor> _allHostDescriptors;
     private readonly ExtensionRegistry _extensionRegistry;
     private readonly Dictionary<Type, List<object?>> _hostSingletons = [];
+    private readonly IReadOnlyList<PluginServiceRegistration> _pluginServices;
 
     /// <summary>Initializes a new instance.</summary>
     /// <param name="hostServiceProvider">The host's provider, or null if the host has no services.</param>
@@ -33,6 +34,7 @@ internal sealed class PluginServiceBuilder
     {
         _hostServiceProvider = hostServiceProvider;
         _extensionRegistry = extensionRegistry;
+        _pluginServices = [.. splicerOptions.PluginServices];
         _allHostDescriptors = hostServiceProvider is null || hostServices is null ? [] : hostServices.ToList();
         _hostDescriptors = Exposed(_allHostDescriptors, splicerOptions, sharedAssemblies);
         CreateHostSingletons();
@@ -63,6 +65,15 @@ internal sealed class PluginServiceBuilder
         {
             Assembly = pluginDescriptor.IsContractPackage ? null : plugin.GetType().Assembly,
         });
+        var factoryServiceProvider = _hostServiceProvider ?? EmptyServiceProvider.Instance;
+        foreach (var pluginServiceRegistration in _pluginServices)
+        {
+            serviceCollection.AddSingleton(pluginServiceRegistration.ServiceType, serviceProvider =>
+            {
+                return pluginServiceRegistration.Factory(factoryServiceProvider, serviceProvider.GetRequiredService<PluginInfo>());
+            });
+        }
+
         serviceCollection.AddSingleton(_extensionRegistry);
         serviceCollection.AddSingleton(typeof(IExtensions<>), typeof(ExtensionSet<>));
         serviceCollection.AddTransient<ForwardedScope>();

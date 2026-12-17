@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- `SplicerOptions.AddPluginService<TService>(factory)` gives every plug-in its own instance of a
+  host-made service. The factory gets the host's services and the plug-in's `PluginInfo`, so the
+  host can hand out services that know which plug-in uses them, such as a store that keeps each
+  plug-in's data apart. Plug-ins inject the service like any other; their container owns and
+  disposes the instance when they unload. The service type's assembly is shared automatically.
+
 ## 0.7.0
 
 ### New

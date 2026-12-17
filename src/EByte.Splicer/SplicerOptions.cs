@@ -1,3 +1,4 @@
+using EByte.Splicer.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EByte.Splicer;
@@ -28,6 +29,9 @@ public sealed class SplicerOptions
     /// </summary>
     public bool DisposePluginMeters { get; set; } = true;
 
+    /// <summary>Gets the services each plug-in gets an instance of its own of; see <see cref="AddPluginService{TService}"/>.</summary>
+    internal List<PluginServiceRegistration> PluginServices { get; } = [];
+
     /// <summary>
     /// Gets the names of all shared assemblies: the ones Splicer always shares, <see cref="SharedAssemblies"/>
     /// and the assemblies of <see cref="ExposedHostServices"/>.
@@ -43,6 +47,7 @@ public sealed class SplicerOptions
         };
         shared.UnionWith(SharedAssemblies);
         shared.UnionWith(ExposedHostServices.Select(t => t.Assembly.GetName().Name!));
+        shared.UnionWith(PluginServices.Select(r => r.ServiceType.Assembly.GetName().Name!));
         return shared;
     }
 
@@ -64,6 +69,33 @@ public sealed class SplicerOptions
     {
         ArgumentNullException.ThrowIfNull(serviceType);
         ExposedHostServices.Add(serviceType);
+        return this;
+    }
+
+    /// <summary>
+    /// Gives every plug-in its own instance of a host-made service, which the factory creates knowing
+    /// which plug-in it is for, such as a store that keeps each plug-in's data apart. Plug-ins inject
+    /// it like any other service; the service type's assembly is shared automatically.
+    /// </summary>
+    /// <remarks>
+    /// The instance is a singleton of the plug-in's container, created when first resolved. That
+    /// container owns it: unloading the plug-in disposes it, so it must not be kept by the host. It
+    /// replaces a host service of the same type, and a plug-in's own registration replaces it.
+    /// </remarks>
+    /// <typeparam name="TService">The service type.</typeparam>
+    /// <param name="factory">
+    /// Creates a plug-in's instance from the host's services (empty if the host has no container) and
+    /// the plug-in's identity.
+    /// </param>
+    /// <returns>These options, for chaining.</returns>
+    public SplicerOptions AddPluginService<TService>(Func<IServiceProvider, PluginInfo, TService> factory)
+        where TService : class
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        PluginServices.Add(new PluginServiceRegistration(typeof(TService), (serviceProvider, pluginInfo) =>
+        {
+            return factory(serviceProvider, pluginInfo);
+        }));
         return this;
     }
 }
