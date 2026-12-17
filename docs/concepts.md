@@ -81,7 +81,10 @@ when the plug-in is unloaded. A plug-in's constructors can inject:
 - host services whose type lives in a shared assembly, or that the host exposes with
   `options.ExposeHostService<T>()`,
 - services of the plug-ins it depends on, if the service type lives in one of their contracts,
-- its own services and `PluginInfo`.
+- its own services and `PluginInfo`,
+- services the host makes for each plug-in with `options.AddPluginService<T>((hostServices, pluginInfo) => ...)`:
+  every plug-in gets an instance of its own, made knowing which plug-in it is for, and disposed with
+  the plug-in's container.
 
 Singletons are passed on as instances, so unloading a plug-in never disposes a singleton that
 belongs to the host or to a dependency. Open generic host services such as `ILogger<T>` are
