@@ -89,6 +89,30 @@ public sealed record PluginDescriptor
     public IReadOnlyList<AssemblyIdentity> References { get; internal init; } = [];
 
     /// <summary>
+    /// Gets the interfaces from other assemblies that the non-abstract classes of the main assembly
+    /// implement, directly or through base classes in the main assembly, read without loading it. Hosts
+    /// use it to see which services a plug-in provides before loading it. Generic interfaces are left
+    /// out. Empty for a contract package.
+    /// </summary>
+    public IReadOnlyList<TypeIdentity> ImplementedInterfaces { get; internal init; } = [];
+
+    /// <summary>
+    /// Gets the services that the public constructors of the main assembly's non-abstract classes take,
+    /// read without loading it: parameters whose type is a class or interface from another assembly, or an
+    /// <see cref="IEnumerable{T}"/> of one. A service that another public constructor of the same class
+    /// leaves out is optional; across classes the strictest use wins. Hosts use it to see which services a plug-in needs before
+    /// loading it. Services fetched in other ways, such as from an <see cref="IServiceProvider"/>, are not
+    /// seen. Empty for a contract package.
+    /// </summary>
+    public IReadOnlyList<ServiceDependency> ServiceDependencies { get; internal init; } = [];
+
+    /// <summary>
+    /// Gets the public interfaces of the folder's contract assemblies (<see cref="Exports"/>) with their
+    /// attributes, so a host can find interfaces it marks with its own attributes without loading them.
+    /// </summary>
+    public IReadOnlyList<ContractTypeData> ContractTypes { get; internal init; } = [];
+
+    /// <summary>
     /// Gets the file the load context resolves private dependencies against: the main assembly, or
     /// the first contract assembly of a contract package.
     /// </summary>
@@ -137,6 +161,9 @@ public sealed record PluginDescriptor
 
         return pluginDescriptor with
         {
+            ImplementedInterfaces = mainAssemblyFacts?.ImplementedInterfaces ?? [],
+            ServiceDependencies = mainAssemblyFacts?.ServiceDependencies ?? [],
+            ContractTypes = contracts.SelectMany(a => a.ContractTypes).ToList(),
             Directory = dir,
             AssemblyPath = mainAssemblyFacts?.Path,
             ResolverAssemblyPath = mainAssemblyFacts?.Path ?? contracts[0].Path,

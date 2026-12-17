@@ -133,6 +133,19 @@ every folder that `LoadAll` would look at (subfolders with DLLs) and returns a `
 per folder with either the descriptor or the error message, so broken folders show up too. Whether
 a plug-in is loaded is up to `pluginHost.IsLoaded(key)` or `pluginHost.Plugins`.
 
+The descriptor also tells which services a plug-in provides and needs, read from metadata as well:
+`ImplementedInterfaces` are the interfaces from other assemblies its classes implement,
+`ServiceDependencies` the services its public constructors take (`Required`, `Optional` for nullable or
+defaulted parameters or ones another constructor leaves out, `Many` for `IEnumerable<T>`), and `ContractTypes` the public interfaces of its
+contract assemblies with their attributes. A host can mark service interfaces with its own attribute
+and check before loading that every required service has a provider:
+
+```csharp
+var roles = descriptors.SelectMany(d => d.ContractTypes)
+    .Where(c => c.Attributes.Any(a => a.TypeName == "MyApp.ServiceRoleAttribute"))
+    .Select(c => c.Type);
+```
+
 `pluginHost.GetDependents(key)` lists the plug-ins that `Unload(key)` and `Reload(key)` would take
 with them, directly and indirectly, in unload order and without the plug-in itself, so a host can
 ask for confirmation first. It throws `PluginException` if the plug-in is not loaded.

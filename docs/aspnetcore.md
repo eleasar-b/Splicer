@@ -35,14 +35,14 @@ A plug-in needs no Splicer-specific API for its controllers. It references the A
 framework, which always comes from the host:
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.8.0">
+<Project Sdk="EByte.Splicer.Sdk/0.9.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- Only for [assembly: SplicerWebPlugin], see "Static files" -->
-    <PackageReference Include="EByte.Splicer.AspNetCore.Abstractions" Version="0.8.0" />
+    <PackageReference Include="EByte.Splicer.AspNetCore.Abstractions" Version="0.9.0" />
   </ItemGroup>
 </Project>
 ```

@@ -54,8 +54,8 @@ internal static class AssemblyInspector
         foreach (var customAttributeHandle in assemblyDefinition.GetCustomAttributes())
         {
             var customAttribute = metadataReader.GetCustomAttribute(customAttributeHandle);
-            var typeName = GetAttributeTypeName(metadataReader, customAttribute);
-            if (AssemblyAttributeReader.TryRead(FullName(typeName.Namespace, typeName.Name), customAttribute) is { } readAssemblyAttributeData)
+            var typeName = MetadataNames.AttributeTypeName(metadataReader, customAttribute);
+            if (AssemblyAttributeReader.TryRead(MetadataNames.FullName(typeName.Namespace, typeName.Name), customAttribute) is { } readAssemblyAttributeData)
             {
                 attributes.Add(readAssemblyAttributeData);
             }
@@ -80,12 +80,17 @@ internal static class AssemblyInspector
             .ToList();
 
         var (hasEntry, pluginBases, externalBases) = ScanTypes(metadataReader);
+        // Only a plug-in's main assembly carries [SplicerPlugin]; its dependencies need no service scan.
+        var (implementedInterfaces, serviceDependencies) = pluginAttributeData is null ? ([], []) : ServiceTypeScanner.Scan(metadataReader);
         return new AssemblyFacts(new AssemblyIdentity(metadataReader.GetString(assemblyDefinition.Name), assemblyDefinition.Version), path, isContract, pluginAttributeData, hasEntry, references)
         {
             InformationalVersion = informationalVersion,
             Attributes = attributes,
             PluginBaseTypes = pluginBases,
             ExternalBases = externalBases,
+            ImplementedInterfaces = implementedInterfaces,
+            ServiceDependencies = serviceDependencies,
+            ContractTypes = isContract ? ContractTypeReader.Read(metadataReader, metadataReader.GetString(assemblyDefinition.Name)) : [],
         };
     }
 
@@ -117,7 +122,7 @@ internal static class AssemblyInspector
                 && (typeDefinition.Attributes & TypeAttributes.Abstract) == 0;
             if (implements)
             {
-                pluginBases.Add(FullName(metadataReader.GetString(typeDefinition.Namespace), metadataReader.GetString(typeDefinition.Name)));
+                pluginBases.Add(MetadataNames.FullName(metadataReader.GetString(typeDefinition.Namespace), metadataReader.GetString(typeDefinition.Name)));
                 hasEntry |= isEntryCandidate;
             }
             else if (isEntryCandidate && external is { } e)
@@ -159,7 +164,7 @@ internal static class AssemblyInspector
                 if (reference.ResolutionScope.Kind == HandleKind.AssemblyReference)
                 {
                     var assembly = metadataReader.GetString(metadataReader.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope).Name);
-                    externalBase = (assembly, FullName(metadataReader.GetString(reference.Namespace), metadataReader.GetString(reference.Name)));
+                    externalBase = (assembly, MetadataNames.FullName(metadataReader.GetString(reference.Namespace), metadataReader.GetString(reference.Name)));
                 }
 
                 return false;
@@ -177,7 +182,7 @@ internal static class AssemblyInspector
     }
 
     /// <returns>For a generic instantiation such as <c>PluginBase&lt;Options&gt;</c>, the generic type; otherwise the handle itself.</returns>
-    private static EntityHandle GenericDefinition(MetadataReader metadataReader, EntityHandle entityHandle)
+    internal static EntityHandle GenericDefinition(MetadataReader metadataReader, EntityHandle entityHandle)
     {
         if (entityHandle.Kind != HandleKind.TypeSpecification)
         {
@@ -206,36 +211,6 @@ internal static class AssemblyInspector
             Version = Named(nameof(PluginAttributeData.Version)),
             Description = Named(nameof(PluginAttributeData.Description)),
             Authors = Named(nameof(PluginAttributeData.Authors)),
-        };
-    }
-
-    private static string FullName(string ns, string name)
-    {
-        return ns.Length == 0 ? name : ns + "." + name;
-    }
-
-    private static (string Namespace, string Name) GetAttributeTypeName(MetadataReader metadataReader, CustomAttribute customAttribute)
-    {
-        EntityHandle typeEntityHandle;
-        switch (customAttribute.Constructor.Kind)
-        {
-            case HandleKind.MemberReference:
-                typeEntityHandle = metadataReader.GetMemberReference((MemberReferenceHandle)customAttribute.Constructor).Parent;
-                break;
-            case HandleKind.MethodDefinition:
-                typeEntityHandle = metadataReader.GetMethodDefinition((MethodDefinitionHandle)customAttribute.Constructor).GetDeclaringType();
-                break;
-            default:
-                return ("", "");
-        }
-
-        return typeEntityHandle.Kind switch
-        {
-            HandleKind.TypeReference => metadataReader.GetTypeReference((TypeReferenceHandle)typeEntityHandle) is var typeReference
-                ? (metadataReader.GetString(typeReference.Namespace), metadataReader.GetString(typeReference.Name)) : default,
-            HandleKind.TypeDefinition => metadataReader.GetTypeDefinition((TypeDefinitionHandle)typeEntityHandle) is var typeDefinition
-                ? (metadataReader.GetString(typeDefinition.Namespace), metadataReader.GetString(typeDefinition.Name)) : default,
-            _ => ("", ""),
         };
     }
 }
