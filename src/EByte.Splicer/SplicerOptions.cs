@@ -79,8 +79,12 @@ public sealed class SplicerOptions
     /// </summary>
     /// <remarks>
     /// The instance is a singleton of the plug-in's container, created when first resolved. That
-    /// container owns it: unloading the plug-in disposes it, so it must not be kept by the host. It
-    /// replaces a host service of the same type, and a plug-in's own registration replaces it.
+    /// container owns it: unloading the plug-in disposes it. So the factory must return a new instance
+    /// on every call, never a host singleton, which the first unload would dispose; and neither the
+    /// host nor the instance may keep <see cref="PluginInfo"/> after the unload, as its
+    /// <see cref="PluginInfo.Assembly"/> keeps the plug-in in memory. It replaces host and dependency
+    /// services of the same type, also for <c>IEnumerable&lt;T&gt;</c>; a plug-in's own registration
+    /// replaces it.
     /// </remarks>
     /// <typeparam name="TService">The service type.</typeparam>
     /// <param name="factory">

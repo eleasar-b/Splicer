@@ -28,12 +28,37 @@ public sealed class PluginServiceTests
 
         Assert.Equal("HELLO FROM GREETER, WORLD!", TestHost.Shout(pluginHost, "World"));
         Assert.Equal("Hello from Shouter", PhraseOf(pluginHost, "Shouter"));
+        // The host's own phrase, exposed too, is replaced, not added.
+        Assert.Equal(1, PhraseCountOf(pluginHost, "Shouter"));
         PluginPhrase.Disposed.Clear();
 
         var unloadResult = pluginHost.Unload("Greeter");
 
         Assert.Equal(["Greeter", "Shouter"], PluginPhrase.Disposed.Order());
         Assert.True(unloadResult.WaitForCollection(TestHost.CollectionTimeout), "Still in memory: " + string.Join(", ", unloadResult.StillAlive));
+    }
+
+    /// <summary>A host without a container still gives the factory a service provider, an empty one.</summary>
+    [Fact]
+    public void Works_for_a_host_without_a_container()
+    {
+        using var pluginSandbox = new PluginSandbox("Formatting", "UpperCase");
+        var splicerOptions = new SplicerOptions().AddPluginService<IGreetingPhrase>((hostServiceProvider, pluginInfo) =>
+        {
+            Assert.Null(hostServiceProvider.GetService<IGreetingPhrase>());
+            return new PluginPhrase(pluginInfo.Key);
+        });
+        using var pluginHost = new PluginHost(splicerOptions);
+        pluginHost.LoadAll(pluginSandbox.Root);
+
+        Assert.Equal("Hello from UpperCase", PhraseOf(pluginHost, "UpperCase"));
+    }
+
+    /// <summary>Counts a plug-in's phrases; NoInlining keeps its container out of the test's stack frame.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int PhraseCountOf(PluginHost pluginHost, string pluginKey)
+    {
+        return pluginHost.GetPluginServices(pluginKey).GetServices<IGreetingPhrase>().Count();
     }
 
     /// <summary>Reads a plug-in's phrase; NoInlining keeps its container out of the test's stack frame.</summary>

@@ -3,6 +3,7 @@ using EByte.Splicer.Extensions;
 using EByte.Splicer.Lifecycle;
 using EByte.Splicer.Loading;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace EByte.Splicer.Services;
 
@@ -68,6 +69,8 @@ internal sealed class PluginServiceBuilder
         var factoryServiceProvider = _hostServiceProvider ?? EmptyServiceProvider.Instance;
         foreach (var pluginServiceRegistration in _pluginServices)
         {
+            // Replaces a host or dependency service of the same type, also for IEnumerable<T>.
+            serviceCollection.RemoveAll(pluginServiceRegistration.ServiceType);
             serviceCollection.AddSingleton(pluginServiceRegistration.ServiceType, serviceProvider =>
             {
                 return pluginServiceRegistration.Factory(factoryServiceProvider, serviceProvider.GetRequiredService<PluginInfo>());
