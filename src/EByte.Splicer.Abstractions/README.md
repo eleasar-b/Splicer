@@ -8,7 +8,7 @@ reference it at compile time only. The easiest way to do that is the plug-in SDK
 reference for you:
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.7.0">
+<Project Sdk="EByte.Splicer.Sdk/0.8.0">
 </Project>
 ```
 
