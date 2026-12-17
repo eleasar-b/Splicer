@@ -3,7 +3,8 @@ namespace EByte.Splicer;
 /// <summary>
 /// An assembly attribute of a plug-in's main assembly, read from its metadata without loading the
 /// assembly. Host integrations use it to read their own attributes, such as the ASP.NET Core
-/// integration's <c>[assembly: SplicerWebPlugin]</c>, without Splicer knowing them.
+/// integration's <c>[assembly: SplicerWebPlugin]</c>, without Splicer knowing them. The attributes of
+/// contract interfaces in <see cref="PluginDescriptor.ContractTypes"/> use it too.
 /// </summary>
 /// <remarks>
 /// Values are plain data, so holding them never keeps a plug-in in memory: strings, <see cref="bool"/>,

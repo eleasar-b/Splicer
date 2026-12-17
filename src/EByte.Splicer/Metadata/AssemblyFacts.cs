@@ -32,4 +32,7 @@ internal sealed record AssemblyFacts(
     /// <see cref="IPlugin"/> on their own, as (assembly name, full type name).
     /// </summary>
     public IReadOnlyList<(string Assembly, string Type)> ExternalBases { get; init; } = [];
+
+    /// <summary>Gets the public interfaces of a contract assembly with their attributes; empty for other assemblies.</summary>
+    public IReadOnlyList<ContractTypeData> ContractTypes { get; init; } = [];
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.0
+
+### New
+
+- `PluginDescriptor.ImplementedInterfaces` lists the interfaces from other assemblies that the main
+  assembly's non-abstract classes implement, also through base classes in the main assembly.
+- `PluginDescriptor.ServiceDependencies` lists the services the main assembly's constructors take, each
+  with a `ServiceDependencyKind`: `Required` for a plain parameter, `Optional` for a nullable one or one
+  with a default value, `Many` for an `IEnumerable<T>`. If several constructors take the same service,
+  the strictest use wins.
+- `PluginDescriptor.ContractTypes` lists the public interfaces of the folder's contract assemblies with
+  their attributes as `ContractTypeData`.
+- All three are read from metadata without loading the plug-in, so a host can tell which services a
+  plug-in provides and needs before loading it, for example to check that every needed service has a
+  provider. Services are named by `TypeIdentity` (assembly name and full type name); generic interfaces
+  and services fetched from an `IServiceProvider` are not seen.
+
 ## 0.8.0
 
 ### New

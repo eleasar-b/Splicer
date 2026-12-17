@@ -52,7 +52,7 @@ public interface IGreeter
 **2. The plug-in**, a class library that uses the `EByte.Splicer.Sdk` project SDK:
 
 ```xml
-<Project Sdk="EByte.Splicer.Sdk/0.8.0">
+<Project Sdk="EByte.Splicer.Sdk/0.9.0">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <!-- Copy the plug-in into the host's plug-in folder after each build -->
