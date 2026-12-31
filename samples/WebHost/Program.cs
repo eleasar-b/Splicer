@@ -83,4 +83,4 @@ if (webApplicationBuilder.Configuration["LoadPlugins"] is { } initial)
     }
 }
 
-webApplication.Run();
+await webApplication.RunAsync();
