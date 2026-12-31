@@ -62,11 +62,7 @@ public sealed class PluginWatcher : IDisposable
         _fileSystemWatcher.Changed += (_, e) => OnChanged(e.FullPath);
         _fileSystemWatcher.Created += (_, e) => OnChanged(e.FullPath);
         _fileSystemWatcher.Deleted += (_, e) => OnChanged(e.FullPath);
-        _fileSystemWatcher.Renamed += (_, e) =>
-        {
-            OnChanged(e.OldFullPath);
-            OnChanged(e.FullPath);
-        };
+        _fileSystemWatcher.Renamed += OnRenamed;
         _fileSystemWatcher.Error += (_, e) => OnError(e.GetException());
         _fileSystemWatcher.EnableRaisingEvents = true;
     }
@@ -98,6 +94,12 @@ public sealed class PluginWatcher : IDisposable
         {
             // Waits for a running reload.
         }
+    }
+
+    private void OnRenamed(object? sender, RenamedEventArgs e)
+    {
+        OnChanged(e.OldFullPath);
+        OnChanged(e.FullPath);
     }
 
     private void OnChanged(string path)

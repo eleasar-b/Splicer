@@ -7,9 +7,11 @@ namespace EByte.Splicer.Samples.TodoApi;
 /// <summary>The to-do API: list, get and add items.</summary>
 /// <param name="todoStore">The plug-in's item store.</param>
 /// <param name="logger">A logger from the host.</param>
+/// <param name="pluginInfo">The plug-in's info, from the plug-in's container.</param>
+/// <param name="requestStamp">The request's scoped service, from the plug-in's container.</param>
 [ApiController]
 [Route("todos")]
-public sealed partial class TodosController(TodoStore todoStore, ILogger<TodosController> logger) : ControllerBase
+public sealed partial class TodosController(TodoStore todoStore, ILogger<TodosController> logger, PluginInfo pluginInfo, RequestStamp requestStamp) : ControllerBase
 {
     /// <summary>Gets all items.</summary>
     /// <returns>The items.</returns>
@@ -48,11 +50,9 @@ public sealed partial class TodosController(TodoStore todoStore, ILogger<TodosCo
     /// Shows where the services come from: <see cref="PluginInfo"/> and <see cref="RequestStamp"/>
     /// from the plug-in's container (the stamp once per request), the logger from the host's.
     /// </summary>
-    /// <param name="pluginInfo">The plug-in's info.</param>
-    /// <param name="requestStamp">The request's scoped service.</param>
     /// <returns>The plug-in key and the request number.</returns>
     [HttpGet("about")]
-    public object About([FromServices] PluginInfo pluginInfo, [FromServices] RequestStamp requestStamp)
+    public object About()
     {
         LogServed(logger, requestStamp.Number, pluginInfo.Key);
         return new { plugin = pluginInfo.Key, request = requestStamp.Number };

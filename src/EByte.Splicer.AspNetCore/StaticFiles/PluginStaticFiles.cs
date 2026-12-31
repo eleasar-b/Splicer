@@ -16,17 +16,15 @@ internal sealed partial class PluginStaticFiles
 {
     private static readonly FileExtensionContentTypeProvider _fileExtensionContentTypeProvider = new();
     private readonly ConcurrentDictionary<string, PluginDescriptor> _plugins = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ILogger _logger;
 
     /// <summary>Initializes a new instance and starts following the plug-in host.</summary>
     /// <param name="pluginHost">The plug-in host.</param>
     /// <param name="logger">Gets the warnings about invalid paths.</param>
     public PluginStaticFiles(PluginHost pluginHost, ILogger logger)
     {
-        pluginHost.PluginLoaded += (_, e) =>
-        {
-            _plugins[e.Plugin.Key] = e.Plugin;
-            WarnAboutInvalidPaths(logger, e.Plugin);
-        };
+        _logger = logger;
+        pluginHost.PluginLoaded += OnPluginLoaded;
         pluginHost.PluginUnloading += (_, e) => _plugins.TryRemove(new KeyValuePair<string, PluginDescriptor>(e.Plugin.Key, e.Plugin));
         foreach (var pluginDescriptor in pluginHost.Plugins)
         {
@@ -38,6 +36,12 @@ internal sealed partial class PluginStaticFiles
                 _plugins.TryRemove(new KeyValuePair<string, PluginDescriptor>(pluginDescriptor.Key, pluginDescriptor));
             }
         }
+    }
+
+    private void OnPluginLoaded(object? sender, PluginEventArgs e)
+    {
+        _plugins[e.Plugin.Key] = e.Plugin;
+        WarnAboutInvalidPaths(_logger, e.Plugin);
     }
 
     /// <summary>Serves one file.</summary>

@@ -5,9 +5,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace EByte.Splicer.Samples.SlowApi;
 
 /// <summary>Answers <c>GET /slow/{milliseconds}</c> after the given delay.</summary>
+/// <param name="commands">All plug-ins' commands.</param>
 [ApiController]
 [Route("slow")]
-public sealed class SlowController : ControllerBase
+public sealed class SlowController(IExtensions<ICommand> commands) : ControllerBase
 {
     /// <summary>Waits and answers.</summary>
     /// <param name="milliseconds">How long to wait.</param>
@@ -23,10 +24,9 @@ public sealed class SlowController : ControllerBase
 
     /// <summary>Waits, then lists the host's commands through <see cref="IExtensions{T}"/>.</summary>
     /// <param name="milliseconds">How long to wait first.</param>
-    /// <param name="commands">All plug-ins' commands.</param>
     /// <returns>How many commands were found.</returns>
     [HttpGet("extensions/{milliseconds:int}")]
-    public async Task<string> GetExtensions(int milliseconds, [FromServices] IExtensions<ICommand> commands)
+    public async Task<string> GetExtensions(int milliseconds)
     {
         SlowRequests.Started.Release();
         await Task.Delay(milliseconds, HttpContext.RequestAborted);

@@ -27,6 +27,18 @@ exception messages, test names, commit messages and pull requests.
 - **Methods have block bodies**: no expression-bodied (`=>`) methods, constructors, operators or
   local functions; write `{ return ...; }`. LINQ with lambdas inside a method is fine. Expression-bodied
   properties stay allowed. The build enforces this (IDE0021-IDE0024, IDE0061).
+- **No Minimal APIs**: HTTP endpoints are controller actions (`[ApiController]`), not
+  `MapGet`/`MapPost` handlers, in samples and tests as well as in the libraries.
+- **Controllers get their services through constructor injection**, not `[FromServices]` on action
+  parameters.
+- **No lambdas for "normal" methods**: logic lives in named methods. Lambdas are for short inline
+  expressions only (LINQ, a one-line callback, a DI factory); never as an endpoint handler, an event
+  handler with several statements, or a `Func`/`Action` variable that stands in for a method.
+- **No top-level statements**: `Program` is a class with a `Main` method. The build enforces this
+  (IDE0211).
+- **No "DTO"**: never use the term DTO (or a `Dto` suffix) in names, comments or docs. Name API shapes
+  by their HTTP role: `...Response` for what an endpoint returns, `...Request` for a body the client
+  sends, no suffix when the name is clear without one.
 - **XML documentation** on at least every public and protected member: types, constructors,
   properties, methods, events, interface members. The build enforces this (CS1591 is an error).
 - **Deliberate access modifiers.** Default to `internal` (or `private`); make something `public`
@@ -38,6 +50,14 @@ exception messages, test names, commit messages and pull requests.
 - Follow the official
   [.NET C# coding conventions](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions)
   (enforced in part by `.editorconfig`).
+
+## Commits
+
+Commit messages and pull request titles follow
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `<type>(<optional scope>): <summary>`,
+such as `feat(aspnetcore): serve plug-in static files` or `fix(watcher): reload after a rename`. Types:
+`feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`; a breaking change gets `!`
+after the type or scope.
 
 ## Unload safety
 
