@@ -18,22 +18,20 @@ public sealed class PluginAdminController(PluginHost pluginHost, IConfiguration 
         return pluginHost.Plugins.Select(p => p.Key).ToList();
     }
 
-    /// <summary>Loads the plug-in in a folder below the plug-in directory.</summary>
+    /// <summary>Loads the plug-in in a folder of the plug-in directory.</summary>
     /// <param name="name">The folder's name.</param>
-    /// <returns>200 once loaded; 400 for an invalid name, 404 for a missing folder, 409 when it cannot be loaded.</returns>
+    /// <returns>200 once loaded; 404 when the plug-in directory has no such folder, 409 when it cannot be loaded.</returns>
     [HttpPost("{name}")]
     public IActionResult Load(string name)
     {
-        // Only a plain folder name: no path separators or "..", so the folder stays below the plug-in directory.
-        if (name != Path.GetFileName(name) || name is "." or "..")
+        // The folder is picked from the directory's own entries, never built from the name, so no
+        // name ("..", a path) can reach outside the plug-in directory.
+        var pluginDirectory = Program.ResolvePluginDirectory(configuration);
+        var folder = Directory.EnumerateDirectories(pluginDirectory)
+            .FirstOrDefault(d => string.Equals(Path.GetFileName(d), name, StringComparison.OrdinalIgnoreCase));
+        if (folder is null)
         {
-            return BadRequest("Invalid plug-in name.");
-        }
-
-        var folder = Path.Combine(Program.ResolvePluginDirectory(configuration), name);
-        if (!Directory.Exists(folder))
-        {
-            return NotFound($"No plug-in folder '{folder}'.");
+            return NotFound($"No plug-in folder of that name in '{pluginDirectory}'.");
         }
 
         try
