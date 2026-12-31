@@ -27,8 +27,10 @@ public sealed class PluginAdminController(PluginHost pluginHost, IConfiguration 
         // The folder is picked from the directory's own entries, never built from the name, so no
         // name ("..", a path) can reach outside the plug-in directory.
         var pluginDirectory = Program.ResolvePluginDirectory(configuration);
-        var folder = Directory.EnumerateDirectories(pluginDirectory)
-            .FirstOrDefault(d => string.Equals(Path.GetFileName(d), name, StringComparison.OrdinalIgnoreCase));
+        var folder = Directory.Exists(pluginDirectory)
+            ? Directory.EnumerateDirectories(pluginDirectory)
+                .FirstOrDefault(d => string.Equals(Path.GetFileName(d), name, StringComparison.Ordinal))
+            : null;
         if (folder is null)
         {
             return NotFound($"No plug-in folder of that name in '{pluginDirectory}'.");
