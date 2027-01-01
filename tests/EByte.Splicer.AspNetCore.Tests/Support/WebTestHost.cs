@@ -42,13 +42,14 @@ internal sealed class WebTestHost : IAsyncDisposable
         var webApplicationBuilder = WebApplication.CreateBuilder();
         webApplicationBuilder.WebHost.UseTestServer();
         webApplicationBuilder.Services.AddSplicer(o => o.SharedAssemblies.Add("HostContracts")).AddPluginControllers(configureOptions);
+        // The test assembly is not the entry assembly, so MVC does not find HostController by itself.
+        webApplicationBuilder.Services.AddControllers().AddApplicationPart(typeof(HostController).Assembly);
 
         var webApplication = webApplicationBuilder.Build();
         beforeMap?.Invoke(webApplication.Services.GetRequiredService<PluginHost>());
         var endpointConventionBuilder = webApplication.MapPluginControllers();
         configureEndpoints?.Invoke(endpointConventionBuilder);
         webApplication.MapPluginStaticFiles();
-        webApplication.MapGet("/host", () => "host");
         await webApplication.StartAsync();
         return new WebTestHost(webApplication);
     }
